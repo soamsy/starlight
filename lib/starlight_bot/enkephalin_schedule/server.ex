@@ -10,6 +10,7 @@ defmodule StarlightBot.EnkephalinSchedule.Server do
   @charge_start_confirm_ms 5_000
   @charge_poll_ms 50
   @forced_window_s 2 * 3600
+  @focus_delay_ms 2_000
 
   defstruct next_attempt_at: nil, task: nil, close_after: false
 
@@ -90,7 +91,13 @@ defmodule StarlightBot.EnkephalinSchedule.Server do
         LogStore.append(:info, "enkephalin scheduler: starting a charge now")
         end_at = NaiveDateTime.add(Scheduler.local_now(), @forced_window_s)
         EnkephalinSchedule.set_charging(true)
-        task = Task.Supervisor.async_nolink(StarlightBot.TaskSupervisor, fn -> charge(settings, end_at) end)
+
+        task =
+          Task.Supervisor.async_nolink(StarlightBot.TaskSupervisor, fn ->
+            Process.sleep(@focus_delay_ms)
+            charge(settings, end_at)
+          end)
+
         %{state | task: task}
     end
   end
