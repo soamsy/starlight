@@ -282,6 +282,16 @@ defmodule StarlightBot.BattlePlansTest do
   end
 
   describe "if blocks" do
+    test "battle retries leaves parse, label and match" do
+      leaf = BattlePlans.condition_leaf(%{"op" => "battle_retries", "cmp" => "gte", "value" => "2"})
+      assert leaf == %{"op" => "battle_retries", "cmp" => "gte", "value" => 2}
+      assert BattlePlans.condition_leaf(%{"op" => "battle_retries", "value" => "0"})["value"] == 0
+      assert BattlePlans.condition_label(leaf) == "retries used >= 2"
+      assert BattlePlans.battle_retries_leaf?(leaf)
+      assert BattlePlans.battle_retries_matches?(leaf, 2)
+      refute BattlePlans.battle_retries_matches?(leaf, 1)
+    end
+
     test "sinner count leaves parse, label and match" do
       leaf = BattlePlans.condition_leaf(%{"op" => "sinner_count", "cmp" => "lte", "value" => "2", "hook" => "ignored"})
       assert leaf == %{"op" => "sinner_count", "cmp" => "lte", "value" => 2}

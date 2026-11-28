@@ -1825,7 +1825,7 @@ defmodule StarlightBotWeb.Live.BattlePlanEditorLive do
       <span class="inline-flex items-center justify-center h-6 w-6 rounded border border-dashed border-base-content/20 text-sm text-base-content/25 select-none peer-checked:hidden">≠</span>
       <span class="hidden items-center h-6 px-1.5 rounded bg-error text-[11px] font-semibold text-error-content select-none peer-checked:inline-flex">NOT</span>
     </label>
-    <.radio_group name="op" value={@node["op"]} options={[{"tray_count", "tray slots"}, {"sinner_count", "sinner count"}, {"sinner_position", "sinner position"}, {"boss_fight", "boss"}, {"shop_stages", "shop stages"}, {"shop_complete", "shop complete"}, {"hook", "hook"}]} />
+    <.radio_group name="op" value={@node["op"]} options={[{"tray_count", "tray slots"}, {"sinner_count", "sinner count"}, {"sinner_position", "sinner position"}, {"boss_fight", "boss"}, {"shop_stages", "shop stages"}, {"shop_complete", "shop complete"}, {"battle_retries", "retries used"}, {"hook", "hook"}]} />
     <%= cond do %>
     <% BattlePlans.sinner_leaf?(@node) -> %>
       <.radio_group name="cmp" value={@node["cmp"]} options={[{"eq", "="}, {"gte", "≥"}, {"lte", "≤"}]} />
@@ -1837,7 +1837,7 @@ defmodule StarlightBotWeb.Live.BattlePlanEditorLive do
       <input type="number" name="value" min="0" value={@node["value"]} phx-debounce="300" class="input input-bordered input-xs w-16" />
     <% BattlePlans.fight_leaf?(@node) -> %>
     <% BattlePlans.shop_complete_leaf?(@node) -> %>
-    <% BattlePlans.shop_stages_leaf?(@node) -> %>
+    <% BattlePlans.shop_stages_leaf?(@node) or BattlePlans.battle_retries_leaf?(@node) -> %>
       <.radio_group name="cmp" value={@node["cmp"]} options={[{"eq", "="}, {"gte", "≥"}, {"lte", "≤"}]} />
       <input type="number" name="value" min="0" value={@node["value"]} phx-debounce="300" class="input input-bordered input-xs w-16" />
     <% BattlePlans.position_leaf?(@node) -> %>

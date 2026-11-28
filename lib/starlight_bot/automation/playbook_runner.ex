@@ -585,6 +585,7 @@ defmodule StarlightBot.Automation.PlaybookRunner do
       BattlePlans.fight_leaf?(leaf) -> fight_leaf(leaf, ctx)
       BattlePlans.shop_stages_leaf?(leaf) -> shop_stages_leaf(leaf, ctx)
       BattlePlans.shop_complete_leaf?(leaf) -> shop_complete_leaf(ctx)
+      BattlePlans.battle_retries_leaf?(leaf) -> battle_retries_leaf(leaf, ctx)
       not BattlePlans.sinner_leaf?(leaf) -> hook_leaf(leaf, frame, ctx)
       is_nil(tray_info.sinners) -> :unknown
       true -> BattlePlans.sinner_count_matches?(leaf, tray_info.sinners)
@@ -654,6 +655,12 @@ defmodule StarlightBot.Automation.PlaybookRunner do
         Ctx.log(ctx, :info, "playbook: #{done} of #{total} shop stage(s) done, #{BattlePlans.condition_label(leaf)}")
         BattlePlans.shop_stages_matches?(leaf, done)
     end
+  end
+
+  defp battle_retries_leaf(leaf, ctx) do
+    used = RunMemory.battle_retries(ctx)
+    Ctx.log(ctx, :info, "playbook: #{used} retries used, #{BattlePlans.condition_label(leaf)}")
+    BattlePlans.battle_retries_matches?(leaf, used)
   end
 
   defp shop_complete_leaf(ctx) do

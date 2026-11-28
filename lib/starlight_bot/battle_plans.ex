@@ -26,6 +26,7 @@ defmodule StarlightBot.BattlePlans do
   @fight_op "boss_fight"
   @shop_stages_op "shop_stages"
   @shop_complete_op "shop_complete"
+  @battle_retries_op "battle_retries"
   @count_cmps ~w(eq gte lte)
   @grades ~w(zayin teth he waw)
   @rows ~w(top bottom priority)
@@ -787,6 +788,11 @@ defmodule StarlightBot.BattlePlans do
 
   def shop_stages_matches?(leaf, count), do: tray_count_matches?(leaf, count)
 
+  def battle_retries_leaf?(%{"op" => @battle_retries_op}), do: true
+  def battle_retries_leaf?(_node), do: false
+
+  def battle_retries_matches?(leaf, count), do: tray_count_matches?(leaf, count)
+
   def position_matches?(%{"position" => position}, indexes, count) do
     allowed = pick_columns(Enum.to_list(0..(count - 1)), position)
     Enum.all?(indexes, &(&1 in allowed))
@@ -954,6 +960,14 @@ defmodule StarlightBot.BattlePlans do
     }
   end
 
+  defp build_leaf(%{"op" => @battle_retries_op} = params) do
+    %{
+      "op" => @battle_retries_op,
+      "cmp" => if(params["cmp"] in @count_cmps, do: params["cmp"], else: "gte"),
+      "value" => max(parse_count(params["value"]) || 1, 0)
+    }
+  end
+
   defp build_leaf(%{"op" => @tray_count_op} = params) do
     %{
       "op" => @tray_count_op,
@@ -989,6 +1003,8 @@ defmodule StarlightBot.BattlePlans do
   defp leaf_label(%{"op" => @sinner_count_op} = leaf, _names), do: "sinners #{cmp_symbol(leaf["cmp"])} #{leaf["value"]}"
 
   defp leaf_label(%{"op" => @shop_stages_op} = leaf, _names), do: "shop stages done #{cmp_symbol(leaf["cmp"])} #{leaf["value"]}"
+
+  defp leaf_label(%{"op" => @battle_retries_op} = leaf, _names), do: "retries used #{cmp_symbol(leaf["cmp"])} #{leaf["value"]}"
 
   defp leaf_label(%{"op" => @shop_complete_op} = leaf, _names), do: if(leaf["not"], do: "shopping list incomplete", else: "shopping list complete")
 
