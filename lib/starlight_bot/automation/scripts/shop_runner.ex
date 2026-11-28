@@ -203,7 +203,6 @@ defmodule StarlightBot.Automation.Scripts.ShopRunner do
       healed: %{},
       gifts_by_name: Map.new(gifts, &{&1.name, &1}),
       gifts_by_id: Map.new(gifts, &{&1.id, &1}),
-      protected: GiftPlans.keep_set(plan, floor),
       sell_popup_open: false,
       heal_menu_open: false,
       last_heal: nil,

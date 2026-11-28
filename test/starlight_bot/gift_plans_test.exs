@@ -917,6 +917,14 @@ defmodule StarlightBot.GiftPlansTest do
       assert %{disposition: "keep", buy: true} = GiftPlans.resolve(entry, 1)
     end
 
+    test "keep_set only follows branches when given an environment", %{data: data, id: id, entry_id: entry_id} do
+      data = GiftPlans.update_segment(data, id, entry_id, 1, &Map.merge(&1, %{"disposition" => "ignore", "abandoned" => true}), nil, "br_a")
+
+      assert GiftPlans.keep_set(data, 1) == MapSet.new(["Glimpse"])
+      assert GiftPlans.keep_set(data, 1, nil, %{wallet: 100, owned: MapSet.new()}) == MapSet.new(["Glimpse"])
+      assert GiftPlans.keep_set(data, 1, nil, %{wallet: 600, owned: MapSet.new()}) == MapSet.new()
+    end
+
     test "the first branch whose condition holds wins, else the tab's own settings apply", %{entry: entry} do
       assert %{disposition: "sell"} = GiftPlans.resolve(entry, 1, %{wallet: 600, owned: MapSet.new()})
       assert %{disposition: "keep", buy: true} = GiftPlans.resolve(entry, 1, %{wallet: 100, owned: MapSet.new()})

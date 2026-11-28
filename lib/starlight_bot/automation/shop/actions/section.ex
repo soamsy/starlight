@@ -80,7 +80,7 @@ defmodule StarlightBot.Automation.Shop.Actions.Section do
 
   defp work(section, state, ctx) do
     state = Map.put(state, :fuse_blocked, false)
-    {sold_lines, sold?, state} = Sell.run_entries(sells(section, state, ctx), entries(section, state, ctx), keep(section, state), state, ctx, reserved(section, state, ctx))
+    {sold_lines, sold?, state} = Sell.run_entries(sells(section, state, ctx), entries(section, state, ctx), keep(section, state, ctx), state, ctx, reserved(section, state, ctx))
     {team_lines, teamed?, state} = TeamReplace.run_entries(action_entries(section, state, ctx), state, ctx)
     {heal_lines, healed?, state} = Heal.run_entries(heal_entries(section, state, ctx), state, ctx)
     {replace_lines, replaced?, state} = SkillReplace.run_entries(GiftPlans.skill_replace_entries(entries(section, state, ctx)), state, ctx)
@@ -134,7 +134,7 @@ defmodule StarlightBot.Automation.Shop.Actions.Section do
   end
 
   def preview(_step, section, state, ctx) do
-    sold = Sell.plan(sells(section, state, ctx), entries(section, state, ctx), keep(section, state), state, ctx, reserved(section, state, ctx))
+    sold = Sell.plan(sells(section, state, ctx), entries(section, state, ctx), keep(section, state, ctx), state, ctx, reserved(section, state, ctx))
     selling = if sold == [], do: [], else: ["sell " <> Enum.map_join(sold, ", ", fn {gift, _entry} -> gift.name end)]
     heals = heal_entries(section, state, ctx) |> Enum.map(&heal_label/1)
     teams = TeamReplace.preview_labels(action_entries(section, state, ctx), state, ctx)
@@ -392,10 +392,10 @@ defmodule StarlightBot.Automation.Shop.Actions.Section do
   defp sells(section, state, ctx), do: section |> entries(state, ctx) |> GiftPlans.sell_entries()
   defp entries(section, state, ctx), do: GiftPlans.resolved_entries(section, shop_floor(state), env(state, ctx))
 
-  defp reserved(section, state, ctx), do: FusionReserve.counts(progress(section, state, ctx), keep(section, state), state, ctx)
+  defp reserved(section, state, ctx), do: FusionReserve.counts(progress(section, state, ctx), keep(section, state, ctx), state, ctx)
 
-  defp keep(%{"stage_of" => _} = section, state), do: GiftPlans.keep_set(state.plan, shop_floor(state), section["id"])
-  defp keep(_section, state), do: Map.get_lazy(state, :protected, fn -> GiftPlans.keep_set(state.plan, shop_floor(state)) end)
+  defp keep(%{"stage_of" => _} = section, state, ctx), do: GiftPlans.keep_set(state.plan, shop_floor(state), section["id"], env(state, ctx))
+  defp keep(_section, state, ctx), do: GiftPlans.keep_set(state.plan, shop_floor(state), nil, env(state, ctx))
 
   defp shop_floor(state), do: Map.get(state, :floor) || 1
 

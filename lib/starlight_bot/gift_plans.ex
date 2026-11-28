@@ -561,7 +561,7 @@ defmodule StarlightBot.GiftPlans do
   def resolved_entries(nil, _floor, _env), do: []
   def resolved_entries(section, floor, env), do: Enum.map(section["entries"] || [], &resolve(&1, floor, env))
 
-  def keep_set(data, floor, current_id \\ nil) do
+  def keep_set(data, floor, current_id \\ nil, env \\ nil) do
     sections = data["sections"] || []
     current_root = current_id && root_id(data, current_id)
     limit = current_id && Enum.find_index(sections, &(&1["id"] == current_id))
@@ -572,11 +572,11 @@ defmodule StarlightBot.GiftPlans do
       |> Enum.split_with(fn {section, index} -> not is_nil(current_root) and root_id(data, section["id"]) == current_root and index <= limit end)
 
     latest =
-      for {section, _index} <- decided, entry <- resolved_entries(section, floor), entry.gift, reduce: %{} do
+      for {section, _index} <- decided, entry <- resolved_entries(section, floor, env), entry.gift, reduce: %{} do
         acc -> Map.put(acc, entry.gift, entry.disposition == "keep")
       end
 
-    additive = for {section, _index} <- others, entry <- resolved_entries(section, floor), entry.disposition == "keep", entry.gift, into: MapSet.new(), do: entry.gift
+    additive = for {section, _index} <- others, entry <- resolved_entries(section, floor, env), entry.disposition == "keep", entry.gift, into: MapSet.new(), do: entry.gift
     for {gift, true} <- latest, into: additive, do: gift
   end
 

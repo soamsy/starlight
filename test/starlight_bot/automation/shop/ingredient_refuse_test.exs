@@ -51,7 +51,6 @@ defmodule StarlightBot.Automation.Shop.Actions.IngredientRefuseTest do
       floor: 1,
       reserve: 0,
       shop_type: :normal,
-      protected: MapSet.new(),
       refreshes: 0,
       sell_popup_open: false,
       gifts_by_name: Map.new(gifts, &{&1.name, &1}),

@@ -1,5 +1,6 @@
 defmodule StarlightBot.Automation.Shop.Actions.TieredFusion do
   alias StarlightBot.Automation.RunMemory
+  alias StarlightBot.Automation.Scripts.ShopRunner
   alias StarlightBot.Automation.Shop.Ops
   alias StarlightBot.EgoGifts
   alias StarlightBot.GiftPlans
@@ -94,7 +95,7 @@ defmodule StarlightBot.Automation.Shop.Actions.TieredFusion do
 
     items
     |> Enum.uniq_by(& &1.gift_id)
-    |> Enum.reject(&((Map.has_key?(owned, &1.gift_id) and not EgoGifts.stackable?(&1.gift_name)) or GiftPlans.protected?(state.protected, state.gifts_by_id[&1.gift_id] || %{name: &1.gift_name, tier: nil})))
+    |> Enum.reject(&((Map.has_key?(owned, &1.gift_id) and not EgoGifts.stackable?(&1.gift_name)) or GiftPlans.protected?(protected(state, ctx), state.gifts_by_id[&1.gift_id] || %{name: &1.gift_name, tier: nil})))
     |> Enum.filter(&(state.gifts_by_id[&1.gift_id] && state.gifts_by_id[&1.gift_id].tier in wanted))
     |> Enum.sort_by(&(-state.gifts_by_id[&1.gift_id].tier))
   end
@@ -107,9 +108,11 @@ defmodule StarlightBot.Automation.Shop.Actions.TieredFusion do
 
     ctx
     |> RunMemory.ego_gifts()
-    |> GiftPlans.fodder(state.protected, state.gifts_by_id)
+    |> GiftPlans.fodder(protected(state, ctx), state.gifts_by_id)
     |> Enum.reject(&MapSet.member?(unfusable, &1.id))
   end
+
+  defp protected(state, ctx), do: GiftPlans.keep_set(state.plan, state.floor || 1, nil, ShopRunner.condition_env(state, ctx))
 
   defp owned_names(ctx), do: RunMemory.ego_gifts(ctx) |> Map.values() |> MapSet.new(& &1.name)
 end
