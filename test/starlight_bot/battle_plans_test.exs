@@ -426,6 +426,20 @@ defmodule StarlightBot.BattlePlansTest do
       assert BattlePlans.pick_row(priority(["dodge", "s3"]), cell(:wrath, :skill3), cell(:wrath, :skill3)) == :dodge
     end
 
+    test "a pride skill beats a pride dodge when both are available" do
+      order = priority(["pride", "dodge+pride", "s3", "s2", "s1"])
+      assert BattlePlans.pick_row(order, cell(:pride, :skill1), cell(:wrath, :skill3), nil, :pride) == :top
+      assert BattlePlans.pick_row(order, cell(:wrath, :skill3), cell(:pride, :skill1), nil, :pride) == :bottom
+      assert BattlePlans.pick_row(order, cell(:wrath, :skill1), cell(:pride, :skill1), nil, :pride) == :bottom
+    end
+
+    test "a pride dodge is taken over tiers when no pride skill is available" do
+      order = priority(["pride", "dodge+pride", "s3", "s2", "s1"])
+      assert BattlePlans.pick_row(order, cell(:wrath, :skill1), cell(:envy, :skill3), nil, :pride) == :dodge
+      assert BattlePlans.pick_row(order, cell(:wrath, :skill1), cell(:envy, :skill3), nil, :wrath) == :bottom
+      assert BattlePlans.pick_row(order, cell(:wrath, :skill2), cell(:envy, :skill3), nil, nil) == :bottom
+    end
+
     test "a fused tier and sin only matches a cell that is both" do
       order = priority(["s3+envy", "s2"])
       assert BattlePlans.pick_row(order, cell(:envy, :skill3), cell(:wrath, :skill2)) == :top
