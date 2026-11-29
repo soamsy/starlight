@@ -94,6 +94,8 @@ defmodule StarlightBot.Automation.Shop.Ops do
   @fuse_merge_area_hook :shop_fuse_popup_merge_area
   @fuse_dismiss_info_hook :shop_fuse_popup_dismiss_gift_info_popup
   @fuse_merge_retries 3
+  @buy_verify_gap_ms 200
+  @buy_verify_tolerance_px 25
   @fuse_selected_check_ms 800
   @fuse_selected_steady_ms 300
   @fuse_selected_steady_timeout_ms 1_200
@@ -127,6 +129,7 @@ defmodule StarlightBot.Automation.Shop.Ops do
   @team_replace_key_tries 4
   @new_shelf_timeout_ms 2_000
   @new_shelf_poll_ms 100
+  @new_shelf_min_wait_ms 300
   @shelf_settle_timeout_ms 1_000
   @fuse_dismiss_offset_px 15
   @fuse_item_click_settle_ms 50
@@ -719,6 +722,7 @@ defmodule StarlightBot.Automation.Shop.Ops do
   defp await_new_shelf(before, ctx) do
     started_at = System.monotonic_time(:millisecond)
     before_ids = MapSet.new(before, & &1.gift_id)
+    Mouse.dwell(@new_shelf_min_wait_ms)
     poll_new_shelf(before_ids, nil, started_at, started_at + @new_shelf_timeout_ms, ctx)
   end
 
@@ -810,25 +814,78 @@ defmodule StarlightBot.Automation.Shop.Ops do
     end
   end
 
-  def buy_first_affordable([], _ctx), do: :none_available
+  def buy_first_affordable(items, ctx), do: buy_first_affordable(items, ctx, 1)
 
-  def buy_first_affordable([item | rest], ctx) do
+  defp buy_first_affordable([], _ctx, _rescans), do: :none_available
+
+  defp buy_first_affordable([item | rest] = items, ctx, rescans) do
     cost = EgoGifts.buying_cost_for(item.gift_id) || 0
 
-    if cost <= (RunMemory.cost(ctx) || 0) do
-      case buy_item(item, ctx) do
-        {:ok, :bought} ->
-          RunMemory.put(ctx, @shelf_key, nil)
-          detect_and_update_cost(ctx)
-          {:bought, item}
+    cond do
+      cost > (RunMemory.cost(ctx) || 0) ->
+        buy_first_affordable(rest, ctx, rescans)
 
-        {:ok, :insufficient_funds} -> buy_first_affordable(rest, ctx)
-        _ -> :none_available
-      end
-    else
-      buy_first_affordable(rest, ctx)
+      not still_on_shelf?(item, ctx) ->
+        Ctx.log(ctx, :info, "shop: #{item.gift_name} is no longer where it was scanned, rescanning the shelf")
+        rescan_and_buy(items, ctx, rescans)
+
+      true ->
+        case buy_item(item, ctx) do
+          {:ok, :bought} ->
+            RunMemory.put(ctx, @shelf_key, nil)
+            detect_and_update_cost(ctx)
+            {:bought, item}
+
+          {:ok, :insufficient_funds} -> buy_first_affordable(rest, ctx, rescans)
+          _ -> :none_available
+        end
     end
   end
+
+  defp rescan_and_buy(_items, _ctx, 0), do: :none_available
+
+  defp rescan_and_buy(items, ctx, rescans) do
+    forget_shelf(ctx)
+
+    case shelf_items(ctx) do
+      {:ok, fresh} ->
+        refreshed =
+          Enum.flat_map(items, fn item ->
+            case Enum.find(fresh, &(&1.gift_id == item.gift_id)) do
+              nil -> []
+              found -> [found]
+            end
+          end)
+
+        buy_first_affordable(refreshed, ctx, rescans - 1)
+
+      {:error, _} ->
+        :none_available
+    end
+  end
+
+  defp still_on_shelf?(item, ctx) do
+    if on_shelf_now?(item, ctx) do
+      Mouse.dwell(@buy_verify_gap_ms)
+      on_shelf_now?(item, ctx)
+    else
+      false
+    end
+  end
+
+  defp on_shelf_now?(item, ctx) do
+    case Capture.grab_frame() do
+      {:ok, frame} ->
+        frame
+        |> shelf_rows_scan(ctx)
+        |> Enum.any?(&(&1.gift_id == item.gift_id and abs(&1.x - item.x) <= @buy_verify_tolerance_px and abs(&1.y - item.y) <= @buy_verify_tolerance_px))
+
+      {:error, _} ->
+        false
+    end
+  end
+
+  defp shelf_rows_scan(frame, ctx), do: Enum.flat_map(shelf_hooks(), &detect_row(frame, &1, ctx))
 
   def buy_item(%{gift_name: gift_name} = item, ctx) do
     seen_at = RunMemory.get(ctx, @unaffordable_key, %{})[item.gift_id]
