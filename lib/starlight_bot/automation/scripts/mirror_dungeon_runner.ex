@@ -207,6 +207,7 @@ defmodule StarlightBot.Automation.Scripts.MirrorDungeonRunner do
   def team_selected(run, run_state, result, frame, ctx), do: run_started(run, run_state, result, frame, ctx)
 
   def run_started(run, run_state, result, frame, ctx) do
+    clear_dungeon_memory(ctx)
     RunMemory.put_floor(ctx, 1)
     RunMemory.arm_target_check(ctx)
     RunMemory.put_formation(ctx, nil)
@@ -452,8 +453,11 @@ defmodule StarlightBot.Automation.Scripts.MirrorDungeonRunner do
 
   defp identity?(screen), do: match?(%Screen{identity_hook: hook} when not is_nil(hook), Catalog.find_screen(screen))
 
+  defp clear_dungeon_memory(ctx),
+    do: RunMemory.merge(ctx, %{ego_gifts: %{}, unfusable_gifts: MapSet.new(), team_replaces: %{}, skill_replaces: %{}})
+
   defp finish_run(run, own_run?, ctx) do
-    RunMemory.merge(ctx, %{ego_gifts: %{}, unfusable_gifts: MapSet.new(), team_replaces: %{}, skill_replaces: %{}})
+    clear_dungeon_memory(ctx)
 
     cycle =
       if run.count > 1 do
