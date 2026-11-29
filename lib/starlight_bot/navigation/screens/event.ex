@@ -94,6 +94,7 @@ defmodule StarlightBot.Navigation.Screens.Event do
       Matcher.check(frame, :event_value_disposal) -> click_choice_hook(:event_choice_1, ctx)
       Matcher.check(frame, :event_scary_bed) -> click_choice_hook(:event_choice_1, ctx)
       Matcher.check(frame, :event_conveyor_belt) -> click_choice_hook(:event_choice_1, ctx)
+      Matcher.check(frame, :event_magical_girl_peace) -> click_choice_hook(:event_choice_1, ctx)
       true -> pick_choice(frame, ctx)
     end
   end
