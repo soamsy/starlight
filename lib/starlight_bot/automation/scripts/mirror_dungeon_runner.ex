@@ -376,8 +376,8 @@ defmodule StarlightBot.Automation.Scripts.MirrorDungeonRunner do
   defp apply_cycle_update(%{teams: teams, index: index} = cycle, ctx) do
     with picks when is_list(picks) and picks != [] <- RunMemory.get(ctx, :cycle_update, nil),
          {:ok, new_teams} <- prepare_teams(picks, ctx) do
-      current_id = Enum.at(teams, index).id
-      positions = for {team, position} <- Enum.with_index(new_teams), team.id == current_id, do: position
+      current = Enum.at(teams, index)
+      positions = for {team, position} <- Enum.with_index(new_teams), team.id == current.id and team.hook == current.hook, do: position
       new_index = Enum.find(positions, &(&1 >= index)) || List.first(positions) || length(new_teams) - 1
       Ctx.log(ctx, :info, "team cycle updated: #{length(new_teams)} team(s)")
       %{cycle | teams: new_teams, index: new_index}
