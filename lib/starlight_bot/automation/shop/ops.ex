@@ -94,6 +94,9 @@ defmodule StarlightBot.Automation.Shop.Ops do
   @fuse_merge_area_hook :shop_fuse_popup_merge_area
   @fuse_dismiss_info_hook :shop_fuse_popup_dismiss_gift_info_popup
   @fuse_merge_retries 3
+  @fuse_selected_check_ms 800
+  @fuse_selected_steady_ms 300
+  @fuse_selected_steady_timeout_ms 1_200
   @fuse_merge_settle_ms 400
   @fuse_merge_settle_timeout_ms 1_200
   @fuse_confirm_confirm_hooks [:shop_fuse_popup_confirm_confirm, :shop_fuse_popup_confirm_confirm_2]
@@ -992,6 +995,25 @@ defmodule StarlightBot.Automation.Shop.Ops do
   defp settle_merge_area(target, click_plan, ids, ctx, attempt) do
     needed = Enum.frequencies(ids)
 
+    if all_selected?(length(ids), ctx) do
+      {:ok, ids}
+    else
+      settle_unselected_merge_area(target, click_plan, ids, needed, ctx, attempt)
+    end
+  end
+
+  defp all_selected?(2, _ctx), do: Engine.check_within(:shop_fuse_popup_2_selected, @fuse_selected_check_ms)
+  defp all_selected?(3, _ctx), do: Engine.check_within(:shop_fuse_popup_3_selected, @fuse_selected_check_ms)
+  defp all_selected?(4, ctx), do: selected_steady?(:shop_fuse_popup_super_4_not_selected, ctx)
+  defp all_selected?(5, ctx), do: selected_steady?(:shop_fuse_popup_super_5_not_selected, ctx)
+  defp all_selected?(_count, _ctx), do: false
+
+  defp selected_steady?(not_selected_hook, ctx) do
+    spec = all_of([:shop_fuse_popup_3_selected, not_hook(not_selected_hook)])
+    match?({:ok, _}, Engine.act([hold(spec, @fuse_selected_steady_ms, within: @fuse_selected_steady_timeout_ms)], ctx))
+  end
+
+  defp settle_unselected_merge_area(target, click_plan, ids, needed, ctx, attempt) do
     case merge_area_status(needed, ctx) do
       :ok ->
         {:ok, ids}
