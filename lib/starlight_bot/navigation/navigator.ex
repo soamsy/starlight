@@ -632,7 +632,8 @@ defmodule StarlightBot.Navigation.Navigator do
     update_clock(%{state | task_pid: nil, phase: :idle, run_kind: nil, origin: :manual, last_run: nil, pause_flag: nil, next_run: nil}, &RunClock.stop/2)
   end
 
-  defp track_split(%{run_kind: :mirror_dungeon, run_clock: %RunClock{} = clock} = state, %{run_progress: %{current: run}, floor: floor} = snapshot) do
+  defp track_split(%{run_kind: :mirror_dungeon, run_clock: %RunClock{} = clock} = state, %{run_progress: %{current: run}} = snapshot) do
+    floor = timing_floor(snapshot)
     team = get_in(snapshot, [:team, :name])
     %{state | run_splits: RunSplits.track(state.run_splits, run, floor, RunClock.elapsed_ms(clock, now_ms()), team)}
   end
@@ -643,13 +644,16 @@ defmodule StarlightBot.Navigation.Navigator do
 
   defp track_split(state, _snapshot), do: state
 
+  defp timing_floor(%{floor_pending: true}), do: :prep
+  defp timing_floor(snapshot), do: snapshot[:floor]
+
   defp track_screen(%{run_kind: :mirror_dungeon, run_clock: %RunClock{} = clock} = state, snapshot) do
     key = %{
       screen: snapshot[:screen],
       task: snapshot[:task],
       step: snapshot[:step],
       run: get_in(snapshot, [:run_progress, :current]) || 1,
-      floor: snapshot[:floor]
+      floor: timing_floor(snapshot)
     }
 
     previous_run = ScreenTimes.current_run(state.screen_times)

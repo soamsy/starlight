@@ -55,6 +55,7 @@ defmodule StarlightBot.Automation.Scripts.MirrorDungeonRunner do
     RunMemory.put_team(ctx, team_memory(cycle.team))
     RunMemory.put_context(ctx, :mirror_dungeon)
     RunMemory.put_floor(ctx, 1)
+    RunMemory.put_floor_pending(ctx, true)
     RunMemory.put(ctx, :run_progress, %{current: min(1, run_count), total: run_count})
     run = %{count: run_count, run_state: %{own_run?: false}, iterations: 0, errors: 0, cycle: cycle, config: config}
     {:steps, [loop(run, nil)]}
@@ -463,7 +464,7 @@ defmodule StarlightBot.Automation.Scripts.MirrorDungeonRunner do
       if run.count > 1 do
         progress = RunMemory.get(ctx, :run_progress, %{current: 0, total: 0})
         cycle = if own_run?, do: run.cycle |> apply_cycle_update(ctx) |> next_team(ctx), else: run.cycle
-        RunMemory.merge(ctx, %{floor: 1, run_progress: %{progress | current: progress.current + 1}, team: team_memory(cycle.team)})
+        RunMemory.merge(ctx, %{floor: 1, floor_pending: true, run_progress: %{progress | current: progress.current + 1}, team: team_memory(cycle.team)})
         cycle
       else
         run.cycle

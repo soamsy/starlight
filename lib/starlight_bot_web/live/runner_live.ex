@@ -544,6 +544,7 @@ defmodule StarlightBotWeb.Live.RunnerLive do
 
   defp floor_label(:exp), do: "EXP"
   defp floor_label(:thread), do: "Thread"
+  defp floor_label(:prep), do: "Prep"
   defp floor_label(floor), do: "Floor #{floor}"
 
   def screen_segments("live", screen_times, _history_segments, run_clock, now_ms),

@@ -134,6 +134,10 @@ defmodule StarlightBot.Automation.RunMemory do
     put(ctx, :floor, floor)
   end
 
+  def floor_pending?(ctx), do: get(ctx, :floor_pending, false)
+
+  def put_floor_pending(ctx, pending), do: put(ctx, :floor_pending, pending)
+
   def bosses_only?(ctx), do: get(ctx, :bosses_only, false)
 
   def put_bosses_only(ctx, bosses_only), do: put(ctx, :bosses_only, bosses_only)
@@ -147,6 +151,7 @@ defmodule StarlightBot.Automation.RunMemory do
   def put_formation(ctx, formation), do: put(ctx, :formation, formation)
 
   def raise_floor(ctx, read) do
+    put_floor_pending(ctx, false)
     current = get(ctx, :floor, 1)
 
     if read < current do
