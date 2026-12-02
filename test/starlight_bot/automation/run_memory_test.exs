@@ -65,6 +65,40 @@ defmodule StarlightBot.Automation.RunMemoryTest do
     assert RunMemory.claim_battle_retry(ctx) == :give_up
   end
 
+  test "settle_battle_retries keeps the count after a retry until the next battle starts", %{ctx: ctx} do
+    assert RunMemory.claim_battle_retry(ctx) == {:retry, 1, 5}
+
+    RunMemory.settle_battle_retries(ctx)
+    assert RunMemory.battle_retries(ctx) == 1
+
+    RunMemory.clear_retry_pending(ctx)
+    assert RunMemory.battle_retries(ctx) == 1
+    RunMemory.settle_battle_retries(ctx)
+    assert RunMemory.battle_retries(ctx) == 0
+  end
+
+  test "retries keep accumulating across screens between retried battles until the run gives up", %{ctx: ctx} do
+    RunMemory.put(ctx, :battle_max_retries, 3)
+
+    for attempt <- 1..3 do
+      assert RunMemory.claim_battle_retry(ctx) == {:retry, attempt, 3}
+      RunMemory.settle_battle_retries(ctx)
+      RunMemory.clear_retry_pending(ctx)
+    end
+
+    assert RunMemory.claim_battle_retry(ctx) == :give_up
+    assert RunMemory.give_up(ctx) == :too_many_retries
+  end
+
+  test "reset_battle_retries clears the count and the pending flag", %{ctx: ctx} do
+    RunMemory.claim_battle_retry(ctx)
+    RunMemory.reset_battle_retries(ctx)
+    assert RunMemory.battle_retries(ctx) == 0
+
+    RunMemory.settle_battle_retries(ctx)
+    assert RunMemory.claim_battle_retry(ctx) == {:retry, 1, 5}
+  end
+
   test "raise_floor only moves the floor up, while put_floor can reset it", %{ctx: ctx} do
     assert RunMemory.raise_floor(ctx, 3) == 3
     assert RunMemory.raise_floor(ctx, 1) == 3

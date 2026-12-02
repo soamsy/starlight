@@ -14,6 +14,7 @@ defmodule StarlightBot.Automation.BattleLoop do
 
   def start(from, resume?, _frame, ctx) do
     unless resume?, do: RunMemory.put_battle_turn(ctx, 1)
+    RunMemory.clear_retry_pending(ctx)
     {:steps, [play(from, @max_battle_loops)]}
   end
 
@@ -47,7 +48,7 @@ defmodule StarlightBot.Automation.BattleLoop do
 
   def after_defeat(loops_left, {:ok, _}, _frame, ctx) do
     RunMemory.put(ctx, :defeat_failures, 0)
-    {:steps, [continue_battle(loops_left)]}
+    {:steps, [locate_screen(then: {__MODULE__, :after_defeat_locate, [loops_left]})]}
   end
 
   def after_defeat(loops_left, {:error, :window_not_focused}, _frame, _ctx), do: {:steps, [checkpoint(), continue_battle(loops_left)]}
@@ -72,6 +73,14 @@ defmodule StarlightBot.Automation.BattleLoop do
 
   def after_locate(loops_left, {:ok, screen}, _frame, ctx), do: leave_or_continue(screen, loops_left, ctx)
   def after_locate(loops_left, :unknown, _frame, _ctx), do: {:steps, recover(:unknown_screen, loops_left)}
+
+  def after_defeat_locate(loops_left, {:ok, screen}, _frame, _ctx) do
+    if Engine.in_battle?(screen),
+      do: {:steps, [play(screen, loops_left - 1)]},
+      else: {:steps, [result({:ok, screen})]}
+  end
+
+  def after_defeat_locate(loops_left, :unknown, _frame, _ctx), do: {:steps, recover(:unknown_screen, loops_left)}
 
   def after_recover_locate(_reason, loops_left, _attempt, _delay_ms, {:ok, screen}, _frame, ctx) do
     if Engine.in_battle?(screen) do

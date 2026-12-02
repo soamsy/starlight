@@ -492,7 +492,7 @@ defmodule StarlightBot.Automation.Scripts.MirrorDungeonRunner do
   end
 
   defp dispatch(screen, %{run_state: run_state, cycle: %{team: %{id: team_id, affinity: affinity, grace_picks: grace_picks} = team}, config: config} = run, ctx) do
-    unless Engine.in_battle?(screen), do: RunMemory.reset_battle_retries(ctx)
+    unless Engine.in_battle?(screen), do: RunMemory.settle_battle_retries(ctx)
 
     cond do
       screen == :dungeon_graph_danger_zone_skip ->

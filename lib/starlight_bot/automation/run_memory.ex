@@ -254,6 +254,15 @@ defmodule StarlightBot.Automation.RunMemory do
 
   def reset_battle_retries(ctx) do
     if battle_retries(ctx) != 0, do: put_battle_retries(ctx, 0)
+    clear_retry_pending(ctx)
+  end
+
+  def settle_battle_retries(ctx) do
+    if get(ctx, :retry_pending, false), do: :ok, else: reset_battle_retries(ctx)
+  end
+
+  def clear_retry_pending(ctx) do
+    if get(ctx, :retry_pending, false), do: put(ctx, :retry_pending, false)
     :ok
   end
 
@@ -288,6 +297,7 @@ defmodule StarlightBot.Automation.RunMemory do
 
       retries < max_retries ->
         put_battle_retries(ctx, retries + 1)
+        put(ctx, :retry_pending, true)
         put_battle_turn(ctx, 1)
         {:retry, retries + 1, max_retries}
 
