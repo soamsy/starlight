@@ -16,6 +16,8 @@ defmodule StarlightBot.Automation.Scripts.SelectTeamOnScreen do
   @team_settle_ms 250
   @max_removable_extras 2
   @list_ready_timeout_ms 2_000
+  @select_attempts 3
+  @selected_timeout_ms 600
   @scroll_down_available :team_selector_scroll_down_available
   @scroll_up_available %{
     team_selector: :team_selector_short_scroll_up_available,
@@ -409,7 +411,7 @@ defmodule StarlightBot.Automation.Scripts.SelectTeamOnScreen do
       Ctx.log(ctx, :info, "looking for #{hook} in team selector (#{selector})")
 
       with true <- find_team(hook, selector, ctx),
-           {:ok, _} <- Engine.act([click(hook)], ctx) do
+           :ok <- click_until_selected(hook, selected_hook, ctx) do
         Ctx.log(ctx, :ok, "selected #{hook}")
         {:ok, hook}
       else
@@ -420,6 +422,18 @@ defmodule StarlightBot.Automation.Scripts.SelectTeamOnScreen do
         {:error, reason} ->
           Ctx.log(ctx, :error, "#{hook} click failed: #{inspect(reason)} — falling back to top team")
           select_top_team(ctx, top_team)
+      end
+    end
+  end
+
+  defp click_until_selected(hook, selected_hook, ctx, attempt \\ 1) do
+    with {:ok, _} <- Engine.act([click(hook)], ctx) do
+      if Engine.check_within(selected_hook, @selected_timeout_ms) do
+        :ok
+      else
+        Ctx.log(ctx, :info, "#{selected_hook} not detected after click #{attempt}/#{@select_attempts}")
+
+        if attempt < @select_attempts, do: click_until_selected(hook, selected_hook, ctx, attempt + 1), else: :ok
       end
     end
   end
