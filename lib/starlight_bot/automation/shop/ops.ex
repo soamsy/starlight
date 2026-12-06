@@ -1779,7 +1779,7 @@ defmodule StarlightBot.Automation.Shop.Ops do
         detect_and_update_cost(tries_left - 1, next, ctx)
 
       other ->
-        Ctx.log(ctx, :error, "cost: read failed after #{@cost_read_tries} tries (#{inspect(other)})")
+        Ctx.log(ctx, :warning, "cost: read failed after #{@cost_read_tries} tries (#{inspect(other)})")
         :ok
     end
   end

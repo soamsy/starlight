@@ -152,6 +152,7 @@ defmodule StarlightBotWeb.Live.LogLive do
   def short_time(at), do: at |> NaiveDateTime.to_time() |> Time.truncate(:millisecond) |> Time.to_string()
 
   def line_class(:error), do: "border-error bg-error/10 text-error"
+  def line_class(:warning), do: "border-warning text-warning"
   def line_class(:ok), do: "border-success/60 text-base-content"
   def line_class(:info), do: "border-base-content/20 text-base-content/80"
   def line_class(:step), do: "border-transparent text-base-content/40 text-[11px]"

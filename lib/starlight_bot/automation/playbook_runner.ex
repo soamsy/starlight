@@ -451,11 +451,11 @@ defmodule StarlightBot.Automation.PlaybookRunner do
 
         case Runner.run_steps([DSL.click(:battle_safe_click_spot), DSL.sleep(@key_gap_ms)], ctx) do
           {:ok, _} -> use_ego(point, action, ctx, false)
-          {:error, _} -> Ctx.log(ctx, :error, "playbook: EGO menu didn't open, skipping")
+          {:error, _} -> Ctx.log(ctx, :warning, "playbook: EGO menu didn't open, skipping")
         end
 
       true ->
-        Ctx.log(ctx, :error, "playbook: EGO menu didn't open, skipping")
+        Ctx.log(ctx, :warning, "playbook: EGO menu didn't open, skipping")
     end
   end
 
@@ -518,11 +518,11 @@ defmodule StarlightBot.Automation.PlaybookRunner do
 
     if warned?,
       do: Ctx.log(ctx, :info, "playbook: overclock applied, confirming"),
-      else: Ctx.log(ctx, :error, "playbook: no overclock warning after #{@overclock_timeout_ms}ms, confirming anyway")
+      else: Ctx.log(ctx, :warning, "playbook: no overclock warning after #{@overclock_timeout_ms}ms, confirming anyway")
   end
 
   defp close_ego_menu(ctx, reason) do
-    Ctx.log(ctx, :error, "playbook: #{reason}, closing the EGO menu")
+    Ctx.log(ctx, :warning, "playbook: #{reason}, closing the EGO menu")
     Runner.run_steps([DSL.click(@ego_menu), DSL.sleep(@ego_menu_settle_ms)], ctx)
   end
 
