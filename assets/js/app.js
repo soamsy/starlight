@@ -939,6 +939,7 @@ const ScrollToBottom = {
 const LOG_ROW_CLASS = "flex gap-2 leading-snug border-l-2 pl-2 py-px"
 const LOG_KIND_CLASS = {
   error: "border-error bg-error/10 text-error",
+  warning: "border-warning text-warning",
   ok: "border-success/60 text-base-content",
   info: "border-base-content/20 text-base-content/80",
   step: "border-transparent text-base-content/40 text-[11px]"
@@ -1143,7 +1144,7 @@ const LogVirtual = {
   passes(e) {
     const d = this.el.dataset
     return (d.showSteps === "true" || e.kind !== "step") &&
-      (d.errorsOnly !== "true" || e.kind === "error") &&
+      (d.errorsOnly !== "true" || e.kind === "error" || FAILURE_SHOT_RE.test(e.text)) &&
       (!d.machine || e.lineage.includes(d.machine))
   },
 
