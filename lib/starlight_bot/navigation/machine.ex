@@ -635,13 +635,11 @@ defmodule StarlightBot.Navigation.Machine do
 
   defp expire({:await, hook}, _frame, data) do
     Ctx.log(data.ctx, :error, "await #{inspect(hook)}: timeout")
-    FailureShot.record("await_timeout_#{inspect(hook)}", data.ctx)
     fail_with({:error, {:timeout, hook}}, data)
   end
 
   defp expire({:await_any, hooks}, _frame, data) do
     Ctx.log(data.ctx, :error, "await_any #{inspect(hooks)}: timeout")
-    FailureShot.record("await_any_timeout_#{inspect(hooks)}", data.ctx)
     fail_with({:error, {:timeout, hooks}}, data)
   end
 
@@ -669,9 +667,8 @@ defmodule StarlightBot.Navigation.Machine do
     end
   end
 
-  defp expire({:verify, screen_name, hook}, _frame, data) do
+  defp expire({:verify, screen_name, _}, _frame, data) do
     Ctx.log(data.ctx, :error, "verification failed: #{screen_name} identity hook not found")
-    FailureShot.record("verify_failed_#{screen_name}_#{inspect(hook)}", data.ctx)
     fail_with({:error, {:verification_failed, screen_name}}, data)
   end
 
@@ -707,7 +704,6 @@ defmodule StarlightBot.Navigation.Machine do
 
   defp retry_gave_up(loop, attempt, data) do
     Ctx.log(data.ctx, :error, "#{retry_verb(loop.steps)} #{inspect(loop.hook)}: gave up after #{attempt} attempt(s), #{mono() - loop.started_at}ms")
-    FailureShot.record("#{retry_verb(loop.steps)}_gave_up_#{inspect(loop.hook)}", data.ctx)
     fail_with({:error, {:retry_exhausted, loop.hook}}, data)
   end
 

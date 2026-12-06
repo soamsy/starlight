@@ -4,6 +4,32 @@ defmodule StarlightBot.FailureShot do
 
   @retention_days 7
   @max_label_length 80
+  @cooldown_ms 2_000
+
+  def record_async(label, %Ctx{} = ctx) do
+    if claim_cooldown(), do: Task.start(fn -> record(label, ctx) end)
+    :ok
+  end
+
+  defp claim_cooldown do
+    last_shot = last_shot_ref()
+    now = System.monotonic_time(:millisecond)
+    previous = :atomics.get(last_shot, 1)
+    now - previous >= @cooldown_ms and :atomics.compare_exchange(last_shot, 1, previous, now) == :ok
+  end
+
+  defp last_shot_ref do
+    case :persistent_term.get({__MODULE__, :last_shot}, nil) do
+      nil ->
+        ref = :atomics.new(1, signed: true)
+        :atomics.put(ref, 1, System.monotonic_time(:millisecond) - @cooldown_ms)
+        :persistent_term.put({__MODULE__, :last_shot}, ref)
+        ref
+
+      ref ->
+        ref
+    end
+  end
 
   def record(label, %Ctx{} = ctx, frame \\ nil) do
     if AppSettings.failure_screenshots?() do

@@ -1,6 +1,6 @@
 defmodule StarlightBot.Automation.TrayScan do
   alias StarlightBot.Automation.RunMemory
-  alias StarlightBot.{BattlePlans, Ctx, FailureShot, SinnerProfiles}
+  alias StarlightBot.{BattlePlans, Ctx, SinnerProfiles}
   alias StarlightBot.Vision.{SinnerLocator, SkillTray}
 
   defstruct frame: nil, candidates: [], claims: [], defense: nil
@@ -66,8 +66,6 @@ defmodule StarlightBot.Automation.TrayScan do
           Ctx.log(ctx, :info, "playbook: #{SinnerProfiles.label(sinner)} not found in the skill tray (scanned #{length(hooks)} hook(s))")
       end
     end
-
-    if Enum.any?(missing, &(hooks_for(scan, &1) != [])), do: FailureShot.record("tray_miss_#{Enum.join(missing, "_")}", ctx, scan.frame)
   end
 
   defp scan(frame, tray, candidates, wanted, ctx) do

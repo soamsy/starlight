@@ -15,9 +15,10 @@ defmodule StarlightBot.Ctx do
 
   def new(fields \\ []), do: struct(__MODULE__, fields)
 
-  def log(%__MODULE__{log_to: log_to}, kind, text) do
+  def log(%__MODULE__{log_to: log_to} = ctx, kind, text) do
     StarlightBot.LogStore.append(kind, text, StarlightBot.Navigation.MachineStatus.lineage(self()))
     with {pid, tag} <- log_to, do: send(pid, {tag, kind, text})
+    if kind == :error, do: StarlightBot.FailureShot.record_async(text, ctx)
     :ok
   end
 
