@@ -101,7 +101,13 @@ defmodule StarlightBot.Automation.BattleLoop do
   defp play(from, loops_left), do: call(__MODULE__, :play, [from, loops_left])
 
   defp advance(from, loops_left) do
-    target = if from in @screens_awaiting_turn_or_over, do: :battle_turn_or_over, else: :battle_playing
+    target =
+      cond do
+        from == :battle_settings_popup -> :battle
+        from in @screens_awaiting_turn_or_over -> :battle_turn_or_over
+        true -> :battle_playing
+      end
+
     {:steps, [goto(from, target, then: {__MODULE__, :after_goto, [loops_left]})]}
   end
 
