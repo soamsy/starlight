@@ -745,13 +745,13 @@ defmodule StarlightBot.Automation.PlaybookRunner do
   end
 
   defp aim(_enemy, attempt, nil, attempts, ctx) when attempt > @target_tries do
-    Ctx.log(ctx, :error, "playbook: no enemy detected after #{@target_tries} tries, releasing at battle_drag_checkpoint")
+    Ctx.log(ctx, :warning, "playbook: no enemy detected after #{@target_tries} tries, releasing at battle_drag_checkpoint")
     Runner.run_steps([DSL.move_to(:battle_drag_checkpoint)], ctx)
     {:gave_up, Enum.reverse(attempts)}
   end
 
   defp aim(_enemy, attempt, last_point, attempts, ctx) when attempt > @target_tries do
-    Ctx.log(ctx, :error, "playbook: no enemy highlighted after #{@target_tries} tries, releasing at last detected target #{inspect(last_point)}")
+    Ctx.log(ctx, :warning, "playbook: no enemy highlighted after #{@target_tries} tries, releasing at last detected target #{inspect(last_point)}")
     move_held(last_point)
     {:gave_up, Enum.reverse(attempts)}
   end
