@@ -447,7 +447,7 @@ defmodule StarlightBot.Automation.Scripts.ThemePackSelector do
         found
 
       {:error, :no_refresh_icons} ->
-        enable_pack_search(2, ctx)
+        enable_pack_search(3, ctx)
     end
   end
 
