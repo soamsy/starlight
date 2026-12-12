@@ -2,6 +2,7 @@ defmodule StarlightBot.Input.Keyboard do
   use GenServer
   require Logger
   alias StarlightBot.Native
+  alias StarlightBot.Input.MouseProfile
 
   @keycodes %{
     esc: 1,
@@ -113,9 +114,9 @@ defmodule StarlightBot.Input.Keyboard do
     keycode = resolve_key(key)
     Enum.each(1..count, fn _ ->
       key_event(keycode, true)
-      :timer.sleep(30)
+      :timer.sleep(MouseProfile.key_hold_ms(30))
       key_event(keycode, false)
-      :timer.sleep(15)
+      :timer.sleep(MouseProfile.key_gap_ms(15))
     end)
     {:reply, :ok, state}
   end
@@ -124,7 +125,7 @@ defmodule StarlightBot.Input.Keyboard do
   def handle_call({:hold, keys}, _from, state) do
     keycodes = Enum.map(keys, &resolve_key/1)
     Enum.each(keycodes, &key_event(&1, true))
-    :timer.sleep(50)
+    :timer.sleep(MouseProfile.key_hold_ms(50))
     Enum.each(keycodes, &key_event(&1, false))
     {:reply, :ok, state}
   end
@@ -139,10 +140,10 @@ defmodule StarlightBot.Input.Keyboard do
         {keycode, with_shift} ->
           if with_shift, do: key_event(@keycodes.lshift, true)
           key_event(keycode, true)
-          :timer.sleep(20)
+          :timer.sleep(MouseProfile.key_hold_ms(20))
           key_event(keycode, false)
           if with_shift, do: key_event(@keycodes.lshift, false)
-          :timer.sleep(10)
+          :timer.sleep(MouseProfile.key_gap_ms(10))
       end
     end)
     {:reply, :ok, state}

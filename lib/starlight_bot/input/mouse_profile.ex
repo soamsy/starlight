@@ -14,6 +14,14 @@ defmodule StarlightBot.Input.MouseProfile do
     personality().click_hold_ms |> lognormal(0.25) |> round()
   end
 
+  def key_hold_ms(base_ms) do
+    (base_ms * personality().key_tempo) |> lognormal(0.25) |> round() |> max(10)
+  end
+
+  def key_gap_ms(base_ms) do
+    (base_ms * personality().key_tempo) |> lognormal(0.35) |> round() |> max(5)
+  end
+
   def double_click_gap_ms do
     personality().double_click_gap_ms |> lognormal(0.3) |> round()
   end
@@ -47,6 +55,7 @@ defmodule StarlightBot.Input.MouseProfile do
       tempo: between(0.85, 1.2),
       hesitation_ms: between(30.0, 70.0),
       click_hold_ms: between(30.0, 40.0),
+      key_tempo: between(0.9, 1.2),
       trailing_ms: between(20, 30),
       double_click_gap_ms: between(75, 90.0),
       rest: {between(0.5, 0.85), between(0.45, 0.8)},
