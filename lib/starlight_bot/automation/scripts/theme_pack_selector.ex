@@ -1,7 +1,7 @@
 defmodule StarlightBot.Automation.Scripts.ThemePackSelector do
   import StarlightBot.Navigation.DSL
   alias StarlightBot.Automation.{Engine, RunMemory}
-  alias StarlightBot.Ctx
+  alias StarlightBot.{Ctx, FailureShot, Native}
   alias StarlightBot.Navigation.Runner
   alias StarlightBot.PackPlans.Resolver
   alias StarlightBot.Vision.{Capture, Frame, HookRegistry, Matcher}
@@ -28,6 +28,7 @@ defmodule StarlightBot.Automation.Scripts.ThemePackSelector do
   @search_poll_every_ms 100
   @search_poll_tries 20
   @search_icon_poll_tries 20
+  @probe_floor 0.3
   @search_scroll_steps 20
   @search_row_size 5
   @search_row_clicks 9
@@ -446,41 +447,129 @@ defmodule StarlightBot.Automation.Scripts.ThemePackSelector do
         Ctx.log(ctx, :info, "theme pack selector: pack search already on")
         found
 
-      {:error, :no_refresh_icons} ->
-        enable_pack_search(3, ctx)
+      {:error, :no_refresh_icons, trace} ->
+        enable_pack_search(3, 1, System.monotonic_time(:millisecond), trace_shots([], trace, "initial"), ctx)
     end
   end
 
-  defp enable_pack_search(clicks_left, ctx) do
+  defp enable_pack_search(clicks_left, attempt, t0, shots, ctx) do
+    pre = grab_or_nil()
+    log_pre_click(pre, attempt, t0, ctx)
+    shots = add_shot(shots, "click#{attempt}_pre", pre)
+
+    if attempt > 1 do
+      Ctx.log(ctx, :info, "theme pack selector: clicking mouse checkpoint before pack search click #{attempt}")
+      Engine.act([click(:theme_pack_mouse_checkpoint)], ctx)
+    end
+
     with {:ok, _} <- Engine.act([click(:theme_pack_select_pack_search)], ctx) do
       clicked_at = System.monotonic_time(:millisecond)
+      Ctx.log(ctx, :info, "theme pack selector: pack search click #{attempt} sent at +#{clicked_at - t0}ms, cursor=#{inspect(Native.get_cursor_pos())}")
 
       case poll_leftmost_refresh_icon(@search_icon_poll_tries) do
-        {:error, :no_refresh_icons} when clicks_left > 1 ->
-          Ctx.log(ctx, :info, "theme pack selector: no refresh icons, toggling pack search again")
-          enable_pack_search(clicks_left - 1, ctx)
+        {:error, :no_refresh_icons, trace} when clicks_left > 1 ->
+          Ctx.log(ctx, :info, "theme pack selector: click #{attempt} gave no refresh icons, scores #{format_scores(trace)}, toggling pack search again")
+          enable_pack_search(clicks_left - 1, attempt + 1, t0, trace_shots(shots, trace, "click#{attempt}"), ctx)
 
-        {:ok, _frame, _icon} = found ->
-          Ctx.log(ctx, :info, "theme pack selector: refresh icons after #{System.monotonic_time(:millisecond) - clicked_at}ms")
+        {:error, :no_refresh_icons, trace} ->
+          Ctx.log(ctx, :info, "theme pack selector: click #{attempt} gave no refresh icons, scores #{format_scores(trace)}, giving up")
+          save_shots(trace_shots(shots, trace, "click#{attempt}"), ctx)
+          {:error, :no_refresh_icons}
+
+        {:ok, frame, _icon} = found ->
+          Ctx.log(ctx, :info, "theme pack selector: refresh icons after #{System.monotonic_time(:millisecond) - clicked_at}ms (click #{attempt})")
+          if attempt > 1, do: save_shots(add_shot(shots, "click#{attempt}_found", frame), ctx)
           found
-
-        result ->
-          result
       end
     end
   end
 
-  defp poll_leftmost_refresh_icon(0), do: {:error, :no_refresh_icons}
+  defp grab_or_nil do
+    case Capture.grab_frame() do
+      {:ok, frame} -> frame
+      _ -> nil
+    end
+  end
+
+  defp log_pre_click(nil, attempt, t0, ctx) do
+    Ctx.log(ctx, :info, "theme pack selector: pre-click #{attempt} at +#{System.monotonic_time(:millisecond) - t0}ms, frame grab failed")
+  end
+
+  defp log_pre_click(frame, attempt, t0, ctx) do
+    toggle =
+      case Matcher.find_all_with_scores(frame, :theme_pack_select_pack_search, confidence: @probe_floor) do
+        {:ok, matches} -> inspect(Enum.map(matches, fn {rect, score} -> {rect, Float.round(score * 1.0, 2)} end))
+        other -> inspect(other)
+      end
+
+    Ctx.log(
+      ctx,
+      :info,
+      "theme pack selector: pre-click #{attempt} at +#{System.monotonic_time(:millisecond) - t0}ms, toggle matches #{toggle}, refresh icon score #{inspect(best_icon_score(frame))} (threshold #{icon_threshold()})"
+    )
+  end
+
+  defp icon_threshold do
+    case HookRegistry.find(:theme_pack_refresh_icon) do
+      {:ok, hook} -> hook.confidence
+      _ -> nil
+    end
+  end
+
+  defp best_icon_score(frame) do
+    case Matcher.find_all_with_scores(frame, :theme_pack_refresh_icon, confidence: @probe_floor) do
+      {:ok, [_ | _] = matches} -> matches |> Enum.map(&elem(&1, 1)) |> Enum.max() |> Kernel.*(1.0) |> Float.round(2)
+      _ -> nil
+    end
+  end
+
+  defp add_shot(shots, _label, nil), do: shots
+  defp add_shot(shots, label, frame), do: shots ++ [{label, frame}]
+
+  defp trace_shots(shots, trace, prefix) do
+    shots |> add_shot("#{prefix}_early", trace.early) |> add_shot("#{prefix}_end", trace.last)
+  end
+
+  defp save_shots(shots, ctx) do
+    Enum.each(shots, fn {label, frame} -> FailureShot.record("pack_search_#{label}", ctx, frame) end)
+  end
+
+  defp format_scores(%{scores: scores}) do
+    scores
+    |> Enum.reverse()
+    |> Enum.map_join(" ", fn {ms, score} -> "#{ms}:#{score || "-"}" end)
+  end
 
   defp poll_leftmost_refresh_icon(tries_left) do
-    with {:ok, frame} <- Capture.grab_frame(),
-         [_ | _] = icons <- Matcher.find_all(frame, :theme_pack_refresh_icon) do
-      {:ok, frame, Enum.min_by(icons, fn {x, _y, _w, _h} -> x end)}
-    else
+    poll_leftmost_refresh_icon(tries_left, System.monotonic_time(:millisecond), %{scores: [], early: nil, last: nil})
+  end
+
+  defp poll_leftmost_refresh_icon(0, _started, trace), do: {:error, :no_refresh_icons, trace}
+
+  defp poll_leftmost_refresh_icon(tries_left, started, trace) do
+    case Capture.grab_frame() do
+      {:ok, frame} ->
+        case Matcher.find_all(frame, :theme_pack_refresh_icon) do
+          [_ | _] = icons -> {:ok, frame, Enum.min_by(icons, fn {x, _y, _w, _h} -> x end)}
+          _ -> retry_poll(tries_left, started, trace, frame)
+        end
+
       _ ->
-        Mouse.dwell(@search_poll_every_ms)
-        poll_leftmost_refresh_icon(tries_left - 1)
+        retry_poll(tries_left, started, trace, nil)
     end
+  end
+
+  defp retry_poll(tries_left, started, trace, frame) do
+    elapsed = System.monotonic_time(:millisecond) - started
+
+    trace = %{
+      scores: [{elapsed, frame && best_icon_score(frame)} | trace.scores],
+      early: trace.early || if(trace.scores != [], do: frame),
+      last: frame || trace.last
+    }
+
+    Mouse.dwell(@search_poll_every_ms)
+    poll_leftmost_refresh_icon(tries_left - 1, started, trace)
   end
 
   defp open_search_popup(frame, icon, ctx) do
@@ -522,7 +611,7 @@ defmodule StarlightBot.Automation.Scripts.ThemePackSelector do
   defp confirm_search(search_hook, retries_left, ctx) do
     steps =
       [click(:theme_pack_search_popup_black_confirm)] ++
-      confirm_enter(:theme_pack_search_popup_white_confirm)
+      confirm_enter(:theme_pack_search_popup_white_confirm, timeout: 5_000)
 
     case Engine.act(steps, ctx) do
       {:ok, _} ->
@@ -532,7 +621,7 @@ defmodule StarlightBot.Automation.Scripts.ThemePackSelector do
         end
 
       {:error, {:timeout, :theme_pack_search_popup_white_confirm}} = error ->
-        if pack_visible?(search_hook) do
+        if search_popup_open?() or pack_visible?(search_hook) do
           retry_confirm(search_hook, retries_left, :search_pick_not_registered, ctx)
         else
           error
@@ -554,6 +643,13 @@ defmodule StarlightBot.Automation.Scripts.ThemePackSelector do
     end
 
     confirm_search(search_hook, retries_left - 1, ctx)
+  end
+
+  defp search_popup_open? do
+    case Capture.grab_frame() do
+      {:ok, frame} -> Runner.hook_matches?(frame, :theme_pack_search_popup_black_cancel)
+      _ -> false
+    end
   end
 
   defp pack_visible?(search_hook) do
