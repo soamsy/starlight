@@ -29,7 +29,7 @@ wayland-protocols-misc = { version = "0.3", features = ["client"] }
 libc = "0.2"
 # Image resizing and PNG encoding (no system libs required)
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp"] }
-fast_image_resize = "6.1.0"
+fast_image_resize = "6.2.0"
 serde_json = "1"
 
 [target.'cfg(windows)'.dependencies]
