@@ -237,6 +237,29 @@ fn root_children(d: &Display) -> Vec<Window> {
         .unwrap_or_default()
 }
 
+const BROWSER_CLASSES: &[&str] = &[
+    "google-chrome",
+    "chromium",
+    "brave",
+    "firefox",
+    "librewolf",
+    "zen",
+    "vivaldi",
+    "opera",
+    "microsoft-edge",
+    "epiphany",
+    "falkon",
+    "floorp",
+];
+
+fn matches(d: &Display, window: Window, query_lower: &str) -> bool {
+    let class = class(d, window).to_lowercase();
+    if BROWSER_CLASSES.iter().any(|b| class.contains(b)) {
+        return false;
+    }
+    title(d, window).to_lowercase().contains(query_lower) || class.contains(query_lower)
+}
+
 fn find_on(d: &Arc<Display>, query_lower: &str) -> Option<Located> {
     let listed = property(d, d.root, d.client_list, x::ATOM_WINDOW)
         .map(|r| r.value::<Window>().to_vec())
@@ -245,10 +268,7 @@ fn find_on(d: &Arc<Display>, query_lower: &str) -> Option<Located> {
 
     candidates
         .into_iter()
-        .find(|&w| {
-            title(d, w).to_lowercase().contains(query_lower)
-                || class(d, w).to_lowercase().contains(query_lower)
-        })
+        .find(|&w| matches(d, w, query_lower))
         .map(|window| Located { display: d.clone(), window })
 }
 
@@ -264,7 +284,7 @@ pub fn locate(query: &str) -> Result<Located, NativeError> {
     let mut last = LAST.lock().map_err(xerr)?;
 
     if let Some((q, located)) = last.as_ref() {
-        if *q == query_lower && alive(located) {
+        if *q == query_lower && alive(located) && matches(&located.display, located.window, &query_lower) {
             return Ok(located.clone());
         }
     }
