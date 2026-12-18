@@ -448,7 +448,7 @@ defmodule StarlightBot.Automation.Scripts.ThemePackSelector do
         found
 
       {:error, :no_refresh_icons, trace} ->
-        enable_pack_search(3, 1, System.monotonic_time(:millisecond), trace_shots([], trace, "initial"), ctx)
+        enable_pack_search(5, 1, System.monotonic_time(:millisecond), trace_shots([], trace, "initial"), ctx)
     end
   end
 
@@ -462,7 +462,7 @@ defmodule StarlightBot.Automation.Scripts.ThemePackSelector do
       Engine.act([click(:theme_pack_mouse_checkpoint)], ctx)
     end
 
-    with {:ok, _} <- Engine.act([click(:theme_pack_select_pack_search)], ctx) do
+    with {:ok, _} <- Engine.act([move_to(:theme_pack_select_pack_search), sleep(35), click(:theme_pack_select_pack_search)], ctx) do
       clicked_at = System.monotonic_time(:millisecond)
       Ctx.log(ctx, :info, "theme pack selector: pack search click #{attempt} sent at +#{clicked_at - t0}ms, cursor=#{inspect(Native.get_cursor_pos())}")
 
