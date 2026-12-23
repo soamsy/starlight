@@ -30,6 +30,7 @@ defmodule StarlightBot.Automation.Shop.Ops do
   @sell_scroll_hooks [@sell_scroll_top_hook, @sell_scroll_bottom_hook, @sell_scroll_track_hook]
   @sell_nothing_selected_hook :shop_sell_popup_nothing_selected
   @sell_select_check_ms 800
+  @sell_after_sale_settle_ms 2_000
   @sell_select_tries 3
   @sell_scroll_clicks 3
   @sell_scroll_settle_ms 700
@@ -1465,6 +1466,7 @@ defmodule StarlightBot.Automation.Shop.Ops do
              ctx
            ) do
       RunMemory.remove_ego_gift(ctx, gift_id)
+      Engine.act([await(all_of([@sell_popup_hook, @sell_nothing_selected_hook, not_hook(@sell_confirm_confirm_hook)]), timeout: @sell_after_sale_settle_ms)], ctx)
       :ok
     else
       {:error, reason} = err ->
