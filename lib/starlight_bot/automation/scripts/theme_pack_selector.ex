@@ -458,8 +458,8 @@ defmodule StarlightBot.Automation.Scripts.ThemePackSelector do
     shots = add_shot(shots, "click#{attempt}_pre", pre)
 
     if attempt > 1 do
-      Ctx.log(ctx, :info, "theme pack selector: clicking mouse checkpoint before pack search click #{attempt}")
-      Engine.act([click(:theme_pack_mouse_checkpoint)], ctx)
+      Ctx.log(ctx, :info, "theme pack selector: clicking safe corner before pack search click #{attempt}")
+      Engine.act([click(:safe_corner)], ctx)
     end
 
     with {:ok, _} <- Engine.act([move_to(:theme_pack_select_pack_search), sleep(35), click(:theme_pack_select_pack_search)], ctx) do
