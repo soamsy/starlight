@@ -17,7 +17,7 @@ defmodule StarlightBot.Automation.Shop.Actions.Section do
     details = details ++ [detail]
     outcomes = outcomes ++ [outcome]
 
-    case if(reached?(section, state, ctx), do: nil, else: refresh_case(section, state, ctx)) do
+    case if(reached?(section, state, ctx) and not skill_replace_pending?(section, state, ctx), do: nil, else: refresh_case(section, state, ctx)) do
       nil ->
         finish(section, details, outcomes, state, ctx)
 
@@ -40,6 +40,10 @@ defmodule StarlightBot.Automation.Shop.Actions.Section do
             finish(section, details ++ ["refresh: #{reason}"], outcomes, state, ctx)
         end
     end
+  end
+
+  defp skill_replace_pending?(section, state, ctx) do
+    section |> entries(state, ctx) |> GiftPlans.skill_replace_entries() |> Enum.any?(fn entry -> Enum.any?(entry.sinners, &SkillReplace.pending?(&1, entry, ctx)) end)
   end
 
   defp finish(section, details, outcomes, state, ctx) do
