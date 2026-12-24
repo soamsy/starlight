@@ -2,8 +2,10 @@ defmodule Mix.Tasks.ThemePacks.Import do
   @shortdoc "Add new Mirror Dungeon theme packs from gll-fun"
   @moduledoc """
   Theme packs already in `theme_packs` are left alone except for their possible
-  bosses, which are refreshed. Only new packs get their poster image downloaded and
-  their gift links inserted.
+  bosses, which are refreshed. Only new packs get their poster image downloaded. Gift links
+  come from `theme_packs.import_dante`, because gll-fun's gift ids are not ours. A gll-fun pack that matches by name a blank `thm_d*` pack
+  from `theme_packs.import_dante` fills in that pack's details instead of being inserted
+  again, and keeps the poster it already has.
 
       mix theme_packs.import
   """
@@ -42,7 +44,10 @@ defmodule Mix.Tasks.ThemePacks.Import do
     %{rows: rows} = Ecto.Adapters.SQL.query!(Repo, "SELECT id FROM theme_packs", [])
     existing = MapSet.new(rows, &hd/1)
     themes = Enum.map(raw_themes, &parse_theme/1)
-    parsed = Enum.reject(themes, &MapSet.member?(existing, &1.id))
+    unknown = Enum.reject(themes, &MapSet.member?(existing, &1.id))
+    blank_packs = blank_dante_packs()
+    {adoptable, parsed} = Enum.split_with(unknown, &Map.has_key?(blank_packs, normalize(&1.name_en)))
+    adopted = Enum.map(adoptable, &adopt_blank_pack(&1, Map.fetch!(blank_packs, normalize(&1.name_en))))
     boss_updates = themes |> Enum.filter(&MapSet.member?(existing, &1.id)) |> Enum.map(&update_possible_bosses/1) |> Enum.sum()
     Enum.each(parsed, &ensure_theme_image/1)
 
@@ -51,18 +56,49 @@ defmodule Mix.Tasks.ThemePacks.Import do
     |> Enum.uniq_by(& &1["id"])
     |> Enum.each(&ensure_boss_image/1)
 
-    gift_links =
-      Repo.checkout(fn ->
-        Enum.reduce(parsed, 0, fn theme, acc ->
-          insert_theme_pack(theme)
-          acc + add_theme_pack_gifts(theme.id, theme.gift_ids)
-        end)
-      end)
+    Repo.checkout(fn -> Enum.each(parsed, &insert_theme_pack/1) end)
 
     Mix.shell().info(
-      "Added #{length(parsed)} new theme pack(s) and #{gift_links} gift link(s), " <>
+      "Added #{length(parsed)} new theme pack(s), " <>
+        "filled in #{length(adopted)} blank dante-planner pack(s), " <>
         "refreshed bosses on #{boss_updates} existing pack(s), left the rest of #{MapSet.size(existing)} existing pack(s) untouched"
     )
+  end
+
+  defp blank_dante_packs do
+    %{rows: rows} =
+      Ecto.Adapters.SQL.query!(Repo, "SELECT id, name_en FROM theme_packs WHERE id LIKE 'thm_d%' AND description_en IS NULL", [])
+
+    Map.new(rows, fn [id, name] -> {normalize(name), id} end)
+  end
+
+  defp normalize(name), do: name |> String.downcase() |> String.replace(~r/[^a-z0-9]/, "")
+
+  defp adopt_blank_pack(theme, pack_id) do
+    Ecto.Adapters.SQL.query!(
+      Repo,
+      """
+      UPDATE theme_packs
+      SET name_ru = ?, description_en = ?, description_ru = ?, normal_floors = ?, hard_floors = ?, tip = ?,
+          event_ids = ?, node_count = ?, possible_bosses = ?, updated_at = ?
+      WHERE id = ?
+      """,
+      [
+        theme.name_ru,
+        theme.description_en,
+        theme.description_ru,
+        theme.normal_floors,
+        theme.hard_floors,
+        theme.tip,
+        theme.event_ids,
+        theme.node_count,
+        theme.possible_bosses,
+        DateTime.utc_now() |> DateTime.truncate(:second),
+        pack_id
+      ]
+    )
+
+    pack_id
   end
 
   defp parse_theme(raw) do
@@ -83,7 +119,6 @@ defmodule Mix.Tasks.ThemePacks.Import do
       tip: raw["tip"],
       event_ids: raw["events"],
       image_path: "/images/theme_packs/#{id}.webp",
-      gift_ids: parse_gift_ids(raw["uniquegifts"]),
       possible_bosses: raw["possiblebosses"] |> StarlightBot.ThemePacks.parse_bosses() |> Jason.encode!()
     }
   end
@@ -118,12 +153,6 @@ defmodule Mix.Tasks.ThemePacks.Import do
       _ ->
         []
     end
-  end
-
-  defp parse_gift_ids(nil), do: []
-
-  defp parse_gift_ids(str) do
-    str |> String.split(",") |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == ""))
   end
 
   defp ensure_theme_image(%{id: id}) do
@@ -181,17 +210,5 @@ defmodule Mix.Tasks.ThemePacks.Import do
       )
 
     rows
-  end
-
-  defp add_theme_pack_gifts(theme_id, gift_ids) do
-    Enum.each(gift_ids, fn gift_id ->
-      Ecto.Adapters.SQL.query!(
-        Repo,
-        "INSERT OR IGNORE INTO theme_pack_gifts (theme_pack_id, gift_id) VALUES (?, ?)",
-        [theme_id, gift_id]
-      )
-    end)
-
-    length(gift_ids)
   end
 end

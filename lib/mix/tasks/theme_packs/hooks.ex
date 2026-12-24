@@ -17,9 +17,7 @@ defmodule Mix.Tasks.ThemePacks.Hooks do
   @scan_region {180, 440, 1600, 70}
   @match_method "sift"
 
-  @black_pixel_png Base.decode64!(
-                      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC"
-                    )
+  @checker_cell 8
 
   @impl Mix.Task
   def run(_args) do
@@ -66,7 +64,18 @@ defmodule Mix.Tasks.ThemePacks.Hooks do
   end
 
   defp insert_new_hook(theme, hook_name) do
-    save_new_hook(hook_name, @black_pixel_png, theme.name_en)
+    save_new_hook(hook_name, checker_png(), theme.name_en)
+  end
+
+  defp checker_png do
+    {_x, _y, w, h} = @region
+
+    pixels =
+      for y <- 0..(h - 1), x <- 0..(w - 1), into: <<>> do
+        if rem(div(x, @checker_cell) + div(y, @checker_cell), 2) == 0, do: <<255>>, else: <<0>>
+      end
+
+    pixels |> Evision.Mat.from_binary(:u8, h, w, 1) |> then(&Evision.imencode(".png", &1))
   end
 
   defp save_new_hook(hook_name, png, notes) do
