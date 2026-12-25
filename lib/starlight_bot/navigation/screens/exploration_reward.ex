@@ -5,14 +5,16 @@ defmodule StarlightBot.Navigation.Screens.ExplorationReward do
   @confirm_timeout 4_000
   @second_confirm_timeout 3_000
   @acquired_timeout 4_000
+  @weekly_bonus_settle_ms 500
+  @weekly_bonus_verify_gap_ms 250
 
   screen :exploration_reward, identity: :exploration_reward do
     action :disable_weekly_bonuses do
-      [turn_off_weekly_bonus(0)]
+      settle_and_turn_off_weekly_bonus(0)
     end
 
     action :limit_weekly_bonuses_to_one do
-      [turn_off_weekly_bonus(1)]
+      settle_and_turn_off_weekly_bonus(1)
     end
 
     transition to: :exploration_reward_claimed do
@@ -51,6 +53,10 @@ defmodule StarlightBot.Navigation.Screens.ExplorationReward do
   screen :give_up_rewards, identity: nil, catch_all: true
   screen :exploration_reward_to_window_done, identity: nil, catch_all: true
   screen :exploration_reward_list, identity: nil, catch_all: true
+
+  defp settle_and_turn_off_weekly_bonus(index) do
+    [sleep(@weekly_bonus_settle_ms), turn_off_weekly_bonus(index), sleep(@weekly_bonus_verify_gap_ms), turn_off_weekly_bonus(index)]
+  end
 
   defp turn_off_weekly_bonus(index) do
     on = :"weekly_bonus_#{index}_on"
