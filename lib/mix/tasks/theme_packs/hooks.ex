@@ -94,7 +94,7 @@ defmodule Mix.Tasks.ThemePacks.Hooks do
            scan_w: sw,
            scan_h: sh,
            match_method: @match_method,
-           confidence: 0.85,
+           confidence: 0.65,
            notes: notes
          }) do
       {:ok, name} -> {:ok, name}
