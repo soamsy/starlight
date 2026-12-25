@@ -23,7 +23,6 @@ defmodule StarlightBot.ThemePacks do
         select: %{
           id: t.id,
           name_en: t.name_en,
-          name_ru: t.name_ru,
           description_en: t.description_en,
           node_count: t.node_count,
           normal_floors: t.normal_floors,

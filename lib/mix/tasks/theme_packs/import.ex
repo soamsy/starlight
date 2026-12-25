@@ -22,7 +22,7 @@ defmodule Mix.Tasks.ThemePacks.Import do
   @theme_image_base "https://gll-fun.com/images/md-themes"
   @enemy_image_base "https://gll-fun.com/images/enemies"
 
-  @theme_columns ~w(id name_en name_ru description_en description_ru normal_floors hard_floors tip event_ids image_path node_count possible_bosses)a
+  @theme_columns ~w(id name_en description_en normal_floors hard_floors tip event_ids image_path node_count possible_bosses)a
 
   @impl Mix.Task
   def run(_args) do
@@ -79,16 +79,12 @@ defmodule Mix.Tasks.ThemePacks.Import do
       Repo,
       """
       UPDATE theme_packs
-      SET name_ru = ?, description_en = ?, description_ru = ?, normal_floors = ?, hard_floors = ?, tip = ?,
+      SET description_en = ?, tip = ?,
           event_ids = ?, node_count = ?, possible_bosses = ?, updated_at = ?
       WHERE id = ?
       """,
       [
-        theme.name_ru,
         theme.description_en,
-        theme.description_ru,
-        theme.normal_floors,
-        theme.hard_floors,
         theme.tip,
         theme.event_ids,
         theme.node_count,
@@ -104,16 +100,14 @@ defmodule Mix.Tasks.ThemePacks.Import do
   defp parse_theme(raw) do
     id = raw["id"]
     {name_ru, name_en} = split_pipe(raw["name"])
-    {desc_ru, desc_en} = split_pipe(raw["description"])
+    {_desc_ru, desc_en} = split_pipe(raw["description"])
     {normal_raw, hard_raw} = split_pipe(raw["complexity"])
 
     %{
       id: id,
       name_en: name_en || name_ru,
-      name_ru: name_ru,
       description_en: StarlightBot.ThemePacks.fix_description(desc_en),
       node_count: StarlightBot.ThemePacks.parse_node_count(desc_en),
-      description_ru: desc_ru,
       normal_floors: Jason.encode!(parse_floor_range(normal_raw)),
       hard_floors: Jason.encode!(parse_floor_range(hard_raw)),
       tip: raw["tip"],
