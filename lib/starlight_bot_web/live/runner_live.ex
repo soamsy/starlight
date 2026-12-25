@@ -53,7 +53,8 @@ defmodule StarlightBotWeb.Live.RunnerLive do
      |> assign(:reserve, [])
      |> assign(:reorder_rev, 0)
      |> assign(:run_count, "1")
-     |> assign(:rewards, "auto")
+     |> assign(:weekly_bonuses, "3")
+     |> assign(:weekly_when, "hard")
      |> assign(:collect_enkephalin, false)
      |> assign(:collect_xp, false)
      |> assign(:battle_debug, StarlightBot.BattleDebug.enabled?())
@@ -194,7 +195,6 @@ defmodule StarlightBotWeb.Live.RunnerLive do
     {:noreply,
      socket
      |> assign(:run_count, run_count)
-     |> assign(:rewards, Map.get(params, "rewards", socket.assigns.rewards))
      |> assign(:collect_enkephalin, Map.get(params, "collect_enkephalin") == "true")
      |> assign(:collect_xp, Map.get(params, "collect_xp") == "true")
      |> save_form()}
@@ -219,6 +219,17 @@ defmodule StarlightBotWeb.Live.RunnerLive do
      socket
      |> assign(field, List.update_at(socket.assigns[field], index, &Map.put(&1, key, parse.(option))))
      |> save_form()}
+  end
+
+  @impl true
+  def handle_event("cycle_weekly_bonuses", _, socket) do
+    next = %{"0" => "1", "1" => "3", "2" => "3", "3" => "0"}
+    {:noreply, socket |> assign(:weekly_bonuses, next[socket.assigns.weekly_bonuses]) |> save_form()}
+  end
+
+  @impl true
+  def handle_event("toggle_weekly_when", _, socket) do
+    {:noreply, socket |> assign(:weekly_when, if(socket.assigns.weekly_when == "hard", do: "always", else: "hard")) |> save_form()}
   end
 
   @impl true
@@ -1009,13 +1020,15 @@ defmodule StarlightBotWeb.Live.RunnerLive do
     |> assign(:reserve, RunnerForms.parse_team_picks(params["reserve_ids"], params["reserve_hooks"], params["reserve_modes"], params["reserve_searches"], socket.assigns.teams, []))
     |> assign(:start_index, RunnerForms.parse_start_index(params["start_index"], picks))
     |> assign(:run_count, Map.get(params, "run_count", socket.assigns.run_count))
-    |> assign(:rewards, restored_rewards(Map.get(params, "rewards", socket.assigns.rewards)))
+    |> restore_weekly(params)
     |> assign(:collect_enkephalin, Map.get(params, "collect_enkephalin") == "true")
     |> assign(:collect_xp, Map.get(params, "collect_xp") == "true")
   end
 
-  defp restored_rewards("none"), do: "auto"
-  defp restored_rewards(rewards), do: rewards
+  defp restore_weekly(socket, params) do
+    {count, timing} = RunnerForms.weekly_settings(params)
+    socket |> assign(:weekly_bonuses, count) |> assign(:weekly_when, timing)
+  end
 
   defp save_form(socket) do
     RunnerForms.put("mirror_dungeon", form_params(socket.assigns))
@@ -1035,7 +1048,9 @@ defmodule StarlightBotWeb.Live.RunnerLive do
       "reserve_searches" => Enum.map(a.reserve, & &1.search),
       "start_index" => to_string(a.start_index),
       "run_count" => a.run_count,
-      "rewards" => a.rewards,
+      "rewards" => "claim",
+      "weekly_bonuses" => a.weekly_bonuses,
+      "weekly_when" => a.weekly_when,
       "collect_enkephalin" => to_string(a.collect_enkephalin),
       "collect_xp" => to_string(a.collect_xp)
     }
@@ -1185,13 +1200,17 @@ defmodule StarlightBotWeb.Live.RunnerLive do
 
   defp run_pending_action(:prepare_lineups), do: Navigator.prepare_lineups()
 
+  defp weekly_label(%{weekly_bonuses: 0}), do: ""
+  defp weekly_label(%{weekly_bonuses: count} = config) do
+    amount = if count >= 3, do: " + weekly bonuses", else: " + #{count} weekly bonus"
+    if config.weekly_when == :hard_f1, do: amount <> " if hard from F1", else: amount
+  end
+
   def pending_action_label({:run_mirror_dungeon, picks, run_count, config}) do
     suffix =
       case config.rewards do
         :none -> " (dry run, refusing rewards)"
-        :claim -> ""
-        :claim_weekly -> " + weekly bonuses"
-        :claim_auto -> " + weekly bonuses if hard from F1"
+        :claim -> weekly_label(config)
       end
     cycle = if length(picks) > 1, do: " cycling #{length(picks)} teams", else: ""
 

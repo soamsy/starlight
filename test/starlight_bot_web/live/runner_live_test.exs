@@ -14,7 +14,7 @@ defmodule StarlightBotWeb.Live.RunnerLiveTest do
 
   defp socket(picks) do
     %Phoenix.LiveView.Socket{
-      assigns: %{__changed__: %{}, flash: %{}, teams: @teams, picks: picks, reserve: [], reorder_rev: 0, start_index: 0, run_count: "1", rewards: "auto", collect_enkephalin: false, collect_xp: false, enkephalin_convert_count: "0", pending_action: nil, countdown: nil, phase: :idle, other_running?: false, run_kind: nil, run_memory: %{}}
+      assigns: %{__changed__: %{}, flash: %{}, teams: @teams, picks: picks, reserve: [], reorder_rev: 0, start_index: 0, run_count: "1", weekly_bonuses: "3", weekly_when: "hard", collect_enkephalin: false, collect_xp: false, enkephalin_convert_count: "0", pending_action: nil, countdown: nil, phase: :idle, other_running?: false, run_kind: nil, run_memory: %{}}
     }
   end
 
@@ -67,10 +67,10 @@ defmodule StarlightBotWeb.Live.RunnerLiveTest do
   end
 
   test "restoring a saved form reads its team list and hooks" do
-    socket = Live.restore_form(socket([@burn]), %{"team_ids" => ["10", "5"], "team_hooks" => ["team_pierce", "team_burn"], "run_count" => "4", "rewards" => "claim"})
+    socket = Live.restore_form(socket([@burn]), %{"team_ids" => ["10", "5"], "team_hooks" => ["team_pierce", "team_burn"], "run_count" => "4", "rewards" => "weekly"})
     assert socket.assigns.picks == [@saikai_pierce, @burn_hooked]
     assert socket.assigns.run_count == "4"
-    assert socket.assigns.rewards == "claim"
+    assert {socket.assigns.weekly_bonuses, socket.assigns.weekly_when} == {"3", "always"}
     assert Live.restore_form(socket, nil) == socket
   end
 
@@ -78,7 +78,7 @@ defmodule StarlightBotWeb.Live.RunnerLiveTest do
     event(socket([@burn]), "update_form", %{"team_ids" => ["10", "5"], "team_hooks" => ["team_pierce", "team_burn"], "start_index" => "1", "run_count" => "3", "collect_xp" => "true"})
 
     saved = RunnerForms.get("mirror_dungeon")
-    assert %{"team_ids" => ["10", "5"], "team_hooks" => ["team_pierce", "team_burn"], "start_index" => "1", "run_count" => "3", "collect_xp" => "true", "rewards" => "auto"} = saved
+    assert %{"team_ids" => ["10", "5"], "team_hooks" => ["team_pierce", "team_burn"], "start_index" => "1", "run_count" => "3", "collect_xp" => "true", "rewards" => "claim", "weekly_bonuses" => "3", "weekly_when" => "hard"} = saved
     assert {:ok, {:run_mirror_dungeon, [@burn_hooked, @saikai_pierce], 3, %{collect_xp?: true}}} = RunnerForms.mirror_dungeon_action(saved, @teams)
   end
 
@@ -149,13 +149,36 @@ defmodule StarlightBotWeb.Live.RunnerLiveTest do
 
   test "a single run is one run of that row's team that leaves the cycle alone, dry runs refuse rewards" do
     base = socket([@burn])
-    socket = %{base | assigns: %{base.assigns | reserve: [%{@saikai | mode: "extreme"}], run_count: "9", rewards: "claim"}}
+    socket = %{base | assigns: %{base.assigns | reserve: [%{@saikai | mode: "extreme"}], run_count: "9"}}
 
     dry = event(socket, "single_run", %{"list" => "reserve", "index" => "0", "dry" => "true"})
     assert {:run_mirror_dungeon, [%{id: 10, mode: "extreme"}], 1, %{single?: true, rewards: :none}} = dry.assigns.pending_action
 
     rewards = event(socket, "single_run", %{"list" => "cycle", "index" => "0", "dry" => "false"})
     assert {:run_mirror_dungeon, [%{id: 5}], 1, %{single?: true, rewards: :claim}} = rewards.assigns.pending_action
+  end
+
+  test "the weekly bonus bars cycle off, first only, all" do
+    socket = socket([@burn])
+    assert socket.assigns.weekly_bonuses == "3"
+    socket = event(socket, "cycle_weekly_bonuses", %{})
+    assert socket.assigns.weekly_bonuses == "0"
+    socket = event(socket, "cycle_weekly_bonuses", %{})
+    assert socket.assigns.weekly_bonuses == "1"
+    socket = event(socket, "cycle_weekly_bonuses", %{})
+    assert socket.assigns.weekly_bonuses == "3"
+
+    socket = event(socket, "toggle_weekly_when", %{})
+    assert socket.assigns.weekly_when == "always"
+  end
+
+  test "saved weekly settings reach the run config and legacy reward values still map" do
+    base = %{"team_ids" => ["5"], "run_count" => "1", "rewards" => "claim"}
+    assert {:ok, {:run_mirror_dungeon, _, _, %{rewards: :claim, weekly_bonuses: 1, weekly_when: :always}}} =
+             RunnerForms.mirror_dungeon_action(Map.merge(base, %{"weekly_bonuses" => "1", "weekly_when" => "always"}), [@burn])
+
+    assert {:ok, {:run_mirror_dungeon, _, _, %{weekly_bonuses: 3, weekly_when: :hard_f1}}} = RunnerForms.mirror_dungeon_action(%{base | "rewards" => "auto"}, [@burn])
+    assert {:ok, {:run_mirror_dungeon, _, _, %{weekly_bonuses: 0}}} = RunnerForms.mirror_dungeon_action(base, [@burn])
   end
 
   test "the cycle can't be edited while a run is active" do

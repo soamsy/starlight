@@ -38,14 +38,14 @@ defmodule StarlightBot.Automation.Scripts.MirrorDungeonRunner do
   def program(picks, run_count, config), do: [call(__MODULE__, :start, [picks, run_count, config])]
 
   def start([_ | _] = picks, run_count, %{rewards: rewards} = config, _frame, ctx)
-      when is_integer(run_count) and run_count >= 0 and rewards in [:none, :claim, :claim_weekly, :claim_auto] do
+      when is_integer(run_count) and run_count >= 0 and rewards in [:none, :claim] do
     with {:ok, teams} <- prepare_teams(picks, ctx) do
       {:steps, Recovery.steps(keep(), 0, {__MODULE__, :started, [teams, run_count, config, 0]})}
     end
   end
 
   def start(_picks, _run_count, _config, _frame, ctx) do
-    Ctx.log(ctx, :error, "teams must be a non-empty list, run_count a non-negative integer, and config must include rewards (:none, :claim, :claim_weekly or :claim_auto)")
+    Ctx.log(ctx, :error, "teams must be a non-empty list, run_count a non-negative integer, and config must include rewards (:none or :claim)")
     {:error, :invalid_arguments}
   end
 
@@ -637,22 +637,27 @@ defmodule StarlightBot.Automation.Scripts.MirrorDungeonRunner do
     end
   end
 
-  defp weekly_bonus?(:claim_weekly, _team), do: true
-  defp weekly_bonus?(:claim_auto, team), do: RunMemory.full_hard?(team)
-  defp weekly_bonus?(:claim, _team), do: false
+  defp weekly_bonuses(config, team) do
+    count = Map.get(config, :weekly_bonuses, 0)
+
+    case Map.get(config, :weekly_when, :always) do
+      :hard_f1 -> if RunMemory.full_hard?(team), do: count, else: 0
+      _always -> count
+    end
+  end
 
   defp exploration_steps(%{cycle: %{team: team}} = run, %{own_run?: true}, config) do
     claim =
       case config.rewards do
         :none -> [log(:info, "mirror dungeon runner: dry run, refusing rewards") | ClaimRewards.steps(%{action: :give_up})]
-        rewards -> ClaimRewards.steps(%{action: :claim, weekly_bonus?: weekly_bonus?(rewards, team)})
+        _claim -> ClaimRewards.steps(%{action: :claim, weekly_bonuses: weekly_bonuses(config, team)})
       end
 
     [capture(claim, then: {__MODULE__, :claimed, [run]})]
   end
 
   defp exploration_steps(run, run_state, _config) do
-    forfeit = ClaimRewards.steps(%{action: :give_up, weekly_bonus?: true})
+    forfeit = ClaimRewards.steps(%{action: :give_up})
     [log(:info, "mirror dungeon runner: forfeiting stale/unclaimed rewards from a previous run"), capture(forfeit, then: resume_after(run, run_state))]
   end
 

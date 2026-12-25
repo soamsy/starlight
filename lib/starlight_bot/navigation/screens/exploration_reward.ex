@@ -5,11 +5,14 @@ defmodule StarlightBot.Navigation.Screens.ExplorationReward do
   @confirm_timeout 4_000
   @second_confirm_timeout 3_000
   @acquired_timeout 4_000
-  @weekly_bonus_hooks [:weekly_bonus_0_on, :weekly_bonus_1_on, :weekly_bonus_2_on]
 
   screen :exploration_reward, identity: :exploration_reward do
     action :disable_weekly_bonuses do
-      Enum.map(@weekly_bonus_hooks, &branch([{&1, [reclick_until_gone(&1)]}, {:default, []}]))
+      [turn_off_weekly_bonus(0)]
+    end
+
+    action :limit_weekly_bonuses_to_one do
+      [turn_off_weekly_bonus(1)]
     end
 
     transition to: :exploration_reward_claimed do
@@ -48,6 +51,11 @@ defmodule StarlightBot.Navigation.Screens.ExplorationReward do
   screen :give_up_rewards, identity: nil, catch_all: true
   screen :exploration_reward_to_window_done, identity: nil, catch_all: true
   screen :exploration_reward_list, identity: nil, catch_all: true
+
+  defp turn_off_weekly_bonus(index) do
+    on = :"weekly_bonus_#{index}_on"
+    branch([{on, [retry_until(not_hook(on), [click(on, missing: :ok)], every: 700, timeout: 4_000)]}, {:default, []}])
+  end
 
   defp confirm_either(hook_a, hook_b, timeout) do
     confirm_enter(any_of([hook_a, hook_b]), timeout: timeout)

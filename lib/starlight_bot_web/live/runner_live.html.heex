@@ -80,14 +80,26 @@
           <input type="number" name="run_count" min="0" value={@run_count} class="input input-sm input-bordered w-full" />
         </label>
 
-        <label class="flex flex-col gap-1 flex-1 min-w-0">
-          <span class="text-xs font-semibold text-base-content/50 uppercase tracking-wide">Rewards</span>
-          <select name="rewards" class="select select-sm select-bordered w-full">
-            <option value="auto" selected={@rewards == "auto"}>Claim rewards, with bonuses if hard from F1</option>
-            <option value="claim" selected={@rewards == "claim"}>Claim rewards</option>
-            <option value="weekly" selected={@rewards == "weekly"}>Claim rewards with weekly bonuses</option>
-          </select>
-        </label>
+        <div class="flex flex-col gap-1 flex-1 min-w-0">
+          <span class="text-xs font-semibold text-base-content/50 uppercase tracking-wide">Weekly bonuses</span>
+          <input type="hidden" name="rewards" value="claim" />
+          <input type="hidden" name="weekly_bonuses" value={@weekly_bonuses} />
+          <input type="hidden" name="weekly_when" value={@weekly_when} />
+          <div class="flex items-center gap-2">
+            <button type="button" phx-click="cycle_weekly_bonuses" class="flex flex-1 gap-0.5 h-8 cursor-pointer" title="Click to cycle: none, first bonus only, all bonuses">
+              <span :for={index <- 0..2}
+                    class={"flex-1 flex items-center justify-center rounded-md border-2 text-xs font-bold " <> if(index < String.to_integer(@weekly_bonuses), do: "text-orange-600 border-transparent shadow-[0_0_0_1px_rgba(0,0,0,0.7)]", else: "text-[#8a6b4a] border-transparent shadow-[0_0_0_1px_rgba(0,0,0,0.7),inset_0_1px_1px_rgba(168,132,92,0.35)]")}
+                    style={if(index < String.to_integer(@weekly_bonuses), do: "background: linear-gradient(to bottom, #fef08a, #facc15 50%, #eab308) padding-box, linear-gradient(to bottom, #a8a8ae 50%, #71717a 50%) border-box", else: "background: linear-gradient(#262626, #262626) padding-box, linear-gradient(to bottom, #6b5238 50%, #54402c 50%) border-box")}>
+                <%= if index < String.to_integer(@weekly_bonuses), do: "ON", else: "OFF" %>
+              </span>
+            </button>
+            <div class="tooltip tooltip-left" data-tip={if(@weekly_when == "hard", do: "Only takes the bonuses when the run was hard from F1, otherwise claims none. Click for always.", else: "Takes the bonuses every run. Click to only take them when hard from F1.")}>
+              <button type="button" phx-click="toggle_weekly_when" class={"btn btn-sm w-24 " <> if(@weekly_when == "hard", do: "btn-warning", else: "btn-ghost border-base-300")}>
+                <%= if @weekly_when == "hard", do: "If all hard", else: "Always" %>
+              </button>
+            </div>
+          </div>
+        </div>
         </div>
 
         <div class="flex flex-col gap-1">

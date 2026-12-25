@@ -5,7 +5,8 @@ defmodule StarlightBot.RunnerForms do
 
   @topic "runner_forms"
   @runners ~w(mirror_dungeon luxcavation)
-  @rewards %{"none" => :none, "claim" => :claim, "weekly" => :claim_weekly, "auto" => :claim_auto}
+  @rewards %{"none" => :none, "claim" => :claim, "weekly" => :claim, "auto" => :claim}
+  @legacy_weekly %{"claim" => {"0", "always"}, "weekly" => {"3", "always"}, "auto" => {"3", "hard"}}
 
   def subscribe, do: Phoenix.PubSub.subscribe(StarlightBot.PubSub, @topic)
 
@@ -33,6 +34,13 @@ defmodule StarlightBot.RunnerForms do
       %{"then" => "mirror_dungeon"} -> true
       _ -> false
     end
+  end
+
+  def weekly_settings(params) do
+    legacy = Map.get(@legacy_weekly, params["rewards"], {"3", "hard"})
+    count = if params["weekly_bonuses"] in ~w(0 1 2 3), do: params["weekly_bonuses"], else: elem(legacy, 0)
+    timing = if params["weekly_when"] in ~w(always hard), do: params["weekly_when"], else: elem(legacy, 1)
+    {count, timing}
   end
 
   def schedulable_teams, do: Teams.list_teams()
@@ -76,8 +84,12 @@ defmodule StarlightBot.RunnerForms do
          {run_count, ""} <- Integer.parse(to_string(params["run_count"])),
          true <- run_count >= 0,
          {:ok, rewards} <- Map.fetch(@rewards, Map.get(params, "rewards", "none")) do
+      {weekly_bonuses, weekly_when} = weekly_settings(params)
+
       config = %{
         rewards: rewards,
+        weekly_bonuses: String.to_integer(weekly_bonuses),
+        weekly_when: if(weekly_when == "hard", do: :hard_f1, else: :always),
         collect_enkephalin?: Map.get(params, "collect_enkephalin") == "true",
         collect_xp?: Map.get(params, "collect_xp") == "true",
         enkephalin_convert_count: AppSettings.enkephalin_convert_count()

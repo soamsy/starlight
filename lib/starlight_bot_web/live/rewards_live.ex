@@ -29,7 +29,7 @@ defmodule StarlightBotWeb.Live.RewardsLive do
   @impl true
   def handle_event("run", %{"action" => action} = params, socket) do
     Code.ensure_loaded(ClaimRewards)
-    config = %{action: String.to_existing_atom(action), weekly_bonus?: Map.get(params, "weekly_bonus") == "true"}
+    config = %{action: String.to_existing_atom(action), weekly_bonuses: if(Map.get(params, "weekly_bonus") == "true", do: 3, else: 0)}
     {:noreply, start_countdown(socket, {:claim_rewards, config})}
   end
 

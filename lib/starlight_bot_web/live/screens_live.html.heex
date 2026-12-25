@@ -10,6 +10,8 @@
       <p class="text-xs text-base-content/60">Navigation halts when one of these is verified. Resets on app restart.</p>
       <p :if={@stops == []} class="text-sm text-base-content/50">None</p>
       <button :for={screen <- @stops} type="button" class="flex w-full items-center gap-2 rounded-lg bg-base-200 px-2 py-1.5 text-left text-sm hover:bg-base-300" phx-click="remove" phx-value-screen={screen}>
+        <img :if={@previews[screen]} src={~p"/hooks/#{@previews[screen]}/thumb.png"} alt="" loading="lazy" onerror="this.remove()" class="h-6 max-w-16 shrink-0 rounded border border-base-300 bg-base-300 object-contain" />
+        <span :if={@badges[screen]} class="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-dashed border-current/40 px-1.5 text-[0.65rem] font-medium uppercase tracking-wide opacity-70"><.icon name={if @badges[screen] == "any", do: "lucide-asterisk", else: "lucide-image-off"} class="size-3" />{@badges[screen]}</span>
         <span class="min-w-0 flex-1 truncate">{screen}</span>
         <.icon name="lucide-x" class="size-3.5 shrink-0" />
       </button>
@@ -27,6 +29,8 @@
         >
           <.icon :if={screen not in @stops} name="lucide-plus" class="size-3.5 shrink-0" />
           <.icon :if={screen in @stops} name="lucide-x" class="size-3.5 shrink-0" />
+          <img :if={@previews[screen]} src={~p"/hooks/#{@previews[screen]}/thumb.png"} alt="" loading="lazy" onerror="this.remove()" class="h-6 max-w-16 shrink-0 rounded border border-base-300 bg-base-300 object-contain" />
+          <span :if={@badges[screen]} class="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-dashed border-current/40 px-1.5 text-[0.65rem] font-medium uppercase tracking-wide opacity-70"><.icon name={if @badges[screen] == "any", do: "lucide-asterisk", else: "lucide-image-off"} class="size-3" />{@badges[screen]}</span>
           <span class="min-w-0 flex-1 truncate">{screen}</span>
         </button>
       </div>
