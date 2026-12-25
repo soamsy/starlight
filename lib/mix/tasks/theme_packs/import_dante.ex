@@ -2,8 +2,9 @@ defmodule Mix.Tasks.ThemePacks.ImportDante do
   @shortdoc "Add theme packs and pack gift links from dante-planner"
   @moduledoc """
   Add-only. Links each existing theme pack to its dante-planner id by name, inserts a
-  `thm_d<dante id>` row (name, poster and gift links only; every other detail stays blank)
-  for each dante-planner pack we don't have yet, and adds missing `theme_pack_gifts` links
+  `thm_d<dante id>` row (name, poster, appearing floors and gift links; every other detail
+  stays blank) for each dante-planner pack we don't have yet, fills in the appearing floors
+  of linked packs that have none, and adds missing `theme_pack_gifts` links
   from dante-planner's gift data. Links we have that dante-planner doesn't list are reported
   and left alone. `mix theme_packs.import` later fills in a blank pack's details when gll-fun
   lists the same pack.
@@ -28,12 +29,14 @@ defmodule Mix.Tasks.ThemePacks.ImportDante do
     entry = DantePlanner.entry_js()
     packs = DantePlanner.english_names(entry, "THEME_PACK_LIST", "themePack.json")
     gift_specs = DantePlanner.spec(entry, "EGO_GIFT_LIST")
+    pack_specs = DantePlanner.spec(entry, "THEME_PACK_LIST")
 
-    {linked, inserted} = link_and_insert(packs)
+    {linked, inserted} = link_and_insert(packs, pack_specs)
+    floors_filled = backfill_floors(pack_specs)
     links = sync_gift_links(gift_specs, packs)
 
     Mix.shell().info(
-      "Linked #{linked} existing pack(s) to dante-planner, added #{length(inserted)} new pack(s), " <>
+      "Linked #{linked} existing pack(s) to dante-planner, added #{length(inserted)} new pack(s), filled floors on #{floors_filled} pack(s), " <>
         "added #{links.added} gift link(s), #{length(links.stale)} link(s) we have that dante-planner doesn't list, " <>
         "skipped #{length(links.unknown)} gift(s) with no row of ours"
     )
@@ -43,7 +46,7 @@ defmodule Mix.Tasks.ThemePacks.ImportDante do
     for gift <- links.unknown, do: Mix.shell().info("  no ego gift with original_id #{gift}")
   end
 
-  defp link_and_insert(packs) do
+  defp link_and_insert(packs, pack_specs) do
     %{rows: rows} = Ecto.Adapters.SQL.query!(Repo, "SELECT id, name_en, dante_id FROM theme_packs", [])
     taken = rows |> Enum.map(&Enum.at(&1, 2)) |> Enum.reject(&is_nil/1) |> MapSet.new()
     unlinked = for [id, name, nil] <- rows, into: %{}, do: {normalize(name), id}
@@ -67,26 +70,71 @@ defmodule Mix.Tasks.ThemePacks.ImportDante do
         end
       end)
 
-    inserted = new_ids |> Enum.reverse() |> Enum.map(fn {dante_id, name} -> insert_pack(dante_id, name) end)
+    inserted = new_ids |> Enum.reverse() |> Enum.map(fn {dante_id, name} -> insert_pack(dante_id, name, pack_specs[dante_id]) end)
     {linked, inserted}
   end
 
-  defp insert_pack(dante_id, name) do
+  defp insert_pack(dante_id, name, pack_spec) do
     id = "thm_d#{dante_id}"
+    {normal_floors, hard_floors} = floors(pack_spec)
     now = DateTime.utc_now() |> DateTime.truncate(:second)
     image_path = download_poster(id, dante_id)
 
     Ecto.Adapters.SQL.query!(
       Repo,
       """
-      INSERT INTO theme_packs (id, name_en, dante_id, image_path, inserted_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO theme_packs (id, name_en, dante_id, image_path, normal_floors, hard_floors, inserted_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO NOTHING
       """,
-      [id, name, dante_id, image_path, now, now]
+      [id, name, dante_id, image_path, normal_floors, hard_floors, now, now]
     )
 
     name
+  end
+
+  defp backfill_floors(pack_specs) do
+    %{rows: rows} =
+      Ecto.Adapters.SQL.query!(
+        Repo,
+        "SELECT id, dante_id FROM theme_packs WHERE dante_id IS NOT NULL AND normal_floors IS NULL AND hard_floors IS NULL",
+        []
+      )
+
+    Enum.count(rows, fn [id, dante_id] ->
+      case pack_specs[dante_id] do
+        nil ->
+          false
+
+        pack_spec ->
+          {normal_floors, hard_floors} = floors(pack_spec)
+
+          Ecto.Adapters.SQL.query!(
+            Repo,
+            "UPDATE theme_packs SET normal_floors = ?, hard_floors = ?, updated_at = ? WHERE id = ?",
+            [normal_floors, hard_floors, DateTime.utc_now() |> DateTime.truncate(:second), id]
+          )
+
+          true
+      end
+    end)
+  end
+
+  defp floors(pack_spec) do
+    conditions = Map.new(pack_spec["exceptionConditions"] || [], &{&1["dungeonIdx"], &1})
+
+    selectable = fn idx ->
+      for floor <- get_in(conditions, [idx, "selectableFloors"]) || [], do: floor + 1
+    end
+
+    normal = selectable.(0)
+
+    hard =
+      selectable.(1) ++
+        if(Map.has_key?(conditions, 2), do: Enum.to_list(6..10), else: []) ++
+        if Map.has_key?(conditions, 3), do: Enum.to_list(11..15), else: []
+
+    {Jason.encode!(Enum.sort(normal)), Jason.encode!(Enum.sort(hard))}
   end
 
   defp download_poster(id, dante_id) do
