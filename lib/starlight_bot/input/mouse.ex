@@ -304,7 +304,9 @@ defmodule StarlightBot.Input.Mouse do
             {fx * 1.0, fy * 1.0},
             {tx * 1.0, ty * 1.0},
             state.last_velocity,
-            MouseProfile.move_duration_mult() * fitts_mult({fx, fy}, {tx, ty}, within)
+            MouseProfile.move_duration_mult() * fitts_mult({fx, fy}, {tx, ty}, within),
+            nil,
+            bounds()
           )
 
     area = Wander.area(within, Capture.window_rect())
@@ -330,7 +332,7 @@ defmodule StarlightBot.Input.Mouse do
         waypoints =
           if Wander.inside?({fx, fy}, area),
             do: [],
-            else: Trajectory.build({fx * 1.0, fy * 1.0}, Wander.random_point(area), state.last_velocity, MouseProfile.move_duration_mult())
+            else: Trajectory.build({fx * 1.0, fy * 1.0}, Wander.random_point(area), state.last_velocity, MouseProfile.move_duration_mult(), nil, bounds())
 
         begin_premove(state, nil, nil, waypoints, {fx * 1.0, fy * 1.0}, area, :idle)
     end
@@ -425,7 +427,7 @@ defmodule StarlightBot.Input.Mouse do
         duration_ms -> {:duration_ms, duration_ms}
       end
 
-    waypoints = Trajectory.build({fx * 1.0, fy * 1.0}, {tx * 1.0, ty * 1.0}, {vx, vy}, profile, Keyword.get(opts, :arc))
+    waypoints = Trajectory.build({fx * 1.0, fy * 1.0}, {tx * 1.0, ty * 1.0}, {vx, vy}, profile, Keyword.get(opts, :arc), bounds())
 
     play_trajectory(from_pos, waypoints)
     last_vel = terminal_velocity(waypoints)
@@ -473,6 +475,7 @@ defmodule StarlightBot.Input.Mouse do
   defp sync(state) do
     relative = AppSettings.launcher() in ["gamescope", "gamescope_window"]
     :persistent_term.put({__MODULE__, :relative}, relative)
+    :persistent_term.put({__MODULE__, :bounds}, window_bounds())
     now = System.monotonic_time(:millisecond)
 
     if relative and absolute?() and resync?(state, now) do
@@ -484,10 +487,30 @@ defmodule StarlightBot.Input.Mouse do
     end
   end
 
+  defp window_bounds do
+    case Capture.window_rect() do
+      {x, y, w, h} -> {x * 1.0, y * 1.0, (x + w - 1) * 1.0, (y + h - 1) * 1.0}
+      _ -> nil
+    end
+  end
+
   defp resync?(%{last_move_at: nil}, _now), do: true
   defp resync?(state, now), do: now - state.last_move_at > @resync_idle_ms or state.moves_since_sync >= @resync_every_moves
 
-  defp step({px, py}, {wx, wy}) do
+  defp bounds, do: :persistent_term.get({__MODULE__, :bounds}, nil)
+
+  defp clamp({x, y}) do
+    case bounds() do
+      nil -> {x, y}
+      {x0, y0, x1, y1} -> {x |> max(x0) |> min(x1), y |> max(y0) |> min(y1)}
+    end
+  end
+
+  defp step(prev, next) do
+    step_clamped(clamp(prev), clamp(next))
+  end
+
+  defp step_clamped({px, py}, {wx, wy}) do
     with true <- absolute?(),
          false <- relative?(),
          :ok <- Native.move_absolute(wx * 1.0, wy * 1.0) do

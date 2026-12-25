@@ -34,20 +34,46 @@ defmodule StarlightBot.Input.Trajectory do
   @correction_start_min 0.78
   @correction_start_max 0.95
 
+  @fit_attempts 8
+
   @flat %{bow: 0.0, s_curve: 0.0, asym: 1.0, drift: 0.0, drift_hz: 2.0, drift_phase: 0.0}
 
   @type point :: {float, float}
   @type waypoint :: {float, float, float}
 
-  @spec build(point, point, point, number | {:duration_ms, number}, :upper | :lower | nil) :: [waypoint]
-  def build(from, to, vel_in, profile, arc \\ nil)
+  @type bounds :: {number, number, number, number} | nil
 
-  def build(from, to, vel_in, {:duration_ms, duration_ms}, arc) do
-    human_trajectory(from, to, vel_in, fn _dist -> duration_ms * 1.0 end, arc)
+  @spec build(point, point, point, number | {:duration_ms, number}, :upper | :lower | nil, bounds) :: [waypoint]
+  def build(from, to, vel_in, profile, arc \\ nil, bounds \\ nil)
+
+  def build(from, to, vel_in, {:duration_ms, duration_ms}, arc, bounds) do
+    fit(bounds, fn -> human_trajectory(from, to, vel_in, fn _dist -> duration_ms * 1.0 end, arc) end)
   end
 
-  def build(from, to, vel_in, duration_mult, arc) when is_number(duration_mult) do
-    human_trajectory(from, to, vel_in, &(sample_duration(&1) * duration_mult), arc)
+  def build(from, to, vel_in, duration_mult, arc, bounds) when is_number(duration_mult) do
+    fit(bounds, fn -> human_trajectory(from, to, vel_in, &(sample_duration(&1) * duration_mult), arc) end)
+  end
+
+  defp fit(nil, generate), do: generate.()
+
+  defp fit(bounds, generate) do
+    Enum.reduce_while(1..@fit_attempts, nil, fn attempt, _ ->
+      waypoints = generate.()
+
+      cond do
+        inside_bounds?(waypoints, bounds) -> {:halt, waypoints}
+        attempt == @fit_attempts -> {:halt, clamp_waypoints(waypoints, bounds)}
+        true -> {:cont, nil}
+      end
+    end)
+  end
+
+  defp inside_bounds?(waypoints, {x0, y0, x1, y1}) do
+    Enum.all?(waypoints, fn {x, y, _t} -> x >= x0 and x <= x1 and y >= y0 and y <= y1 end)
+  end
+
+  defp clamp_waypoints(waypoints, {x0, y0, x1, y1}) do
+    Enum.map(waypoints, fn {x, y, t} -> {x |> max(x0) |> min(x1), y |> max(y0) |> min(y1), t} end)
   end
 
   defp human_trajectory(from, to, vel_in, base_duration, arc) do

@@ -51,4 +51,14 @@ defmodule StarlightBot.Input.TrajectoryTest do
     {_, _, t} = Trajectory.build({0.0, 0.0}, {200.0, 0.0}, {0.0, 0.0}, {:duration_ms, 300}) |> List.last()
     assert t >= 250.0 and t < 420.0
   end
+
+  test "bounded trajectories never leave the bounds and still end on the target" do
+    bounds = {0.0, 0.0, 1919.0, 1079.0}
+
+    for arc <- [nil, :upper, :lower], _ <- 1..100 do
+      waypoints = Trajectory.build({700.0, 4.0}, {1200.0, 6.0}, {0.0, -0.5}, {:duration_ms, 400}, arc, bounds)
+      assert Enum.all?(waypoints, fn {x, y, _t} -> x >= 0.0 and x <= 1919.0 and y >= 0.0 and y <= 1079.0 end)
+      assert {1200.0, 6.0, _} = List.last(waypoints)
+    end
+  end
 end
