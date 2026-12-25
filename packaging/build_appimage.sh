@@ -18,6 +18,7 @@ docker run --rm \
       --exclude=dist --exclude=.starlight-dev --exclude="*.dump" \
       /src/ /build/
     cd /build
+    [ ! -d src-tauri/target/rel ] || rm -r src-tauri/target/rel
     mix local.hex --force && mix local.rebar --force
     mix deps.get
     gpu=/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/WebKitGPUProcess
