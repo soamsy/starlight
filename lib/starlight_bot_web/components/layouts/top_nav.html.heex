@@ -340,6 +340,11 @@
       <.icon name="lucide-gift" class="size-4 lg:size-5" />
       <span class="text-[10px] font-normal leading-tight text-center">Rewards</span>
     </.link>
+    <.link navigate={~p"/screens"}
+           class={"btn btn-sm h-auto w-20 flex-col gap-0.5 py-1.5 " <> if(@page == :screens, do: "btn-primary", else: "btn-ghost text-base-content/50")}>
+      <.icon name="lucide-octagon-x" class="size-4 lg:size-5" />
+      <span class="text-[10px] font-normal leading-tight text-center">Screens</span>
+    </.link>
     <% end %>
         </div>
         </div>

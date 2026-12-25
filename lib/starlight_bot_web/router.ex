@@ -29,6 +29,7 @@ defmodule StarlightBotWeb.Router do
       live "/rewards", Live.RewardsLive
       live "/log", Live.LogLive
       live "/data", Live.DataLive
+      live "/screens", Live.ScreensLive
       live "/linux-checks", Live.LinuxChecksLive
       live "/windows-checks", Live.LinuxChecksLive, :windows
     end

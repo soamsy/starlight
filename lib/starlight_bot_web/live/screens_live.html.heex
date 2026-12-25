@@ -1,0 +1,35 @@
+<div class="flex h-full min-h-0 flex-col gap-3 overflow-y-auto">
+  <div class="flex items-center gap-3">
+    <h2 class="text-lg font-semibold">Screens</h2>
+    <button :if={@stops != []} class="btn btn-xs btn-ghost" phx-click="clear">Clear all</button>
+  </div>
+
+  <div class="flex min-h-0 gap-3">
+    <div class="flex w-80 shrink-0 flex-col gap-1">
+      <div class="text-xs font-semibold uppercase tracking-wide text-base-content/50">Stop screens</div>
+      <p class="text-xs text-base-content/60">Navigation halts when one of these is verified. Resets on app restart.</p>
+      <p :if={@stops == []} class="text-sm text-base-content/50">None</p>
+      <button :for={screen <- @stops} type="button" class="flex w-full items-center gap-2 rounded-lg bg-base-200 px-2 py-1.5 text-left text-sm hover:bg-base-300" phx-click="remove" phx-value-screen={screen}>
+        <span class="min-w-0 flex-1 truncate">{screen}</span>
+        <.icon name="lucide-x" class="size-3.5 shrink-0" />
+      </button>
+    </div>
+
+    <div class="flex min-w-0 flex-1 flex-col gap-1">
+      <div class="text-xs font-semibold uppercase tracking-wide text-base-content/50">All screens</div>
+      <div class="grid grid-cols-2 gap-1 xl:grid-cols-3">
+        <button
+          :for={screen <- @available}
+          type="button"
+          class={"flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm " <> if(screen in @stops, do: "bg-primary text-primary-content hover:bg-primary/80", else: "bg-base-200 hover:bg-base-300")}
+          phx-click={if screen in @stops, do: "remove", else: "add"}
+          phx-value-screen={screen}
+        >
+          <.icon :if={screen not in @stops} name="lucide-plus" class="size-3.5 shrink-0" />
+          <.icon :if={screen in @stops} name="lucide-x" class="size-3.5 shrink-0" />
+          <span class="min-w-0 flex-1 truncate">{screen}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
