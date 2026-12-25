@@ -82,6 +82,8 @@ defmodule StarlightBot.Navigation.Navigator do
 
   def claim_rewards(config), do: manual({:claim_rewards, config})
 
+  def stop_at(screen), do: GenServer.cast(__MODULE__, {:stop_at, screen})
+
   def cancel do
     EnkephalinSchedule.revoke(:cancel)
     GenServer.cast(__MODULE__, :cancel)
@@ -315,6 +317,14 @@ defmodule StarlightBot.Navigation.Navigator do
   def handle_cast({:update_cycle, _picks}, state), do: {:noreply, state}
 
   @impl true
+  def handle_cast({:stop_at, screen}, state) do
+    state = cancel_running(state)
+    state = %{state | run_memory: %{}, current_screen: screen}
+    state = add_log(state, :info, "Stopped at #{screen} (stop screen)")
+    broadcast(state)
+    {:noreply, state}
+  end
+
   def handle_cast(:cancel, state) do
     if state.run_kind in [:luxcavation, :mirror_dungeon], do: RunHistory.record_canceled(state.run_kind)
     state = cancel_running(state)

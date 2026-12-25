@@ -4,7 +4,7 @@ defmodule StarlightBot.Navigation.Machine do
   alias StarlightBot.Automation.{Engine, Recovery, RunMemory}
   alias StarlightBot.{Ctx, EnkephalinSchedule, FailureShot, GameWindow}
   alias StarlightBot.Input.{Keyboard, Mouse, Premove}
-  alias StarlightBot.Navigation.{Catalog, MachineStatus, Offload, Runner, Screen}
+  alias StarlightBot.Navigation.{Catalog, MachineStatus, Navigator, Offload, Runner, Screen, StopScreens}
   alias StarlightBot.Vision.{Capture, Frame, HookRegistry, Matcher}
 
   @poll_interval_ms 100
@@ -619,7 +619,13 @@ defmodule StarlightBot.Navigation.Machine do
 
   defp matched({:verify, screen_name, _hook}, _frame, _match, data) do
     Ctx.log(data.ctx, :step, "verified #{screen_name}")
-    continue(data, data.frame)
+
+    if StopScreens.hit?(screen_name) do
+      Navigator.stop_at(screen_name)
+      {:keep_state, data}
+    else
+      continue(data, data.frame)
+    end
   end
 
   defp matched({:locate, _started_at}, _frame, screen, data),
