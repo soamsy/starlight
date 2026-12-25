@@ -1,8 +1,8 @@
 defmodule StarlightBot.Navigation.Navigator do
   use GenServer
-  alias StarlightBot.Automation.RunMemory
+  alias StarlightBot.Automation.{Recovery, RunMemory}
   alias StarlightBot.Automation.Scripts.ShopRunner
-  alias StarlightBot.{Ctx, EnkephalinSchedule, LogStore, RunHistory, Teams}
+  alias StarlightBot.{Ctx, EnkephalinSchedule, FailureShot, LogStore, RunHistory, Teams}
   alias StarlightBot.Automation.Scripts.{ClaimRewards, EnkephalinConversion, LuxcavationRunner, MirrorDungeonRunner, PrepareLineups, SelectTeamOnScreen}
   alias StarlightBot.Navigation.{Catalog, DSL, Machine, RunArchive, RunClock, RunSplits, Runner, ScreenTimes}
 
@@ -443,6 +443,7 @@ defmodule StarlightBot.Navigation.Navigator do
   @impl true
   def handle_info({:nav_result, :run_script, result}, state) do
     finished = %{kind: state.run_kind, ok?: match?({:ok, _}, result)}
+    nudge? = match?({:error, _}, result)
     state = persist_last_run(state, if(match?({:ok, _}, result), do: "success", else: "failure"))
 
     state =
@@ -462,7 +463,7 @@ defmodule StarlightBot.Navigation.Navigator do
 
     case {next, result} do
       {nil, _} ->
-        localize_after_script(%{state | origin: :manual})
+        localize_after_script(%{state | origin: :manual}, nudge?)
 
       {next, {:ok, _}} ->
         state = add_log(state, :info, "Starting the queued #{next_run_label(next)}")
@@ -473,7 +474,7 @@ defmodule StarlightBot.Navigation.Navigator do
 
       {next, _} ->
         state = add_log(state, :error, "Skipping the queued #{next_run_label(next)} because the run before it didn't finish")
-        localize_after_script(%{state | origin: :manual})
+        localize_after_script(%{state | origin: :manual}, nudge?)
     end
   end
 
@@ -613,15 +614,26 @@ defmodule StarlightBot.Navigation.Navigator do
 
   defp program?(module), do: Code.ensure_loaded?(module) and function_exported?(module, :program, 0)
 
-  defp localize_after_script(state) do
+  defp localize_after_script(state, nudge?) do
     broadcast(state)
 
     # A script can move through several screens before succeeding or
     # failing partway. Its return value alone doesn't say which one we
     # ended up on, so re-sync current_screen from live state instead of
     # guessing from the result.
-    {:noreply, localizing} = handle_cast(:localize, state)
+    {:noreply, localizing} = if nudge?, do: nudge_and_localize(state), else: handle_cast(:localize, state)
     {:noreply, %{localizing | last_run: state.last_run}}
+  end
+
+  defp nudge_and_localize(state) do
+    ctx = nav_ctx()
+    FailureShot.record("script_failed_before_nudge", ctx)
+    state = add_log(state, :info, "Script failed, nudging the UI back to a clean state")
+    program = Recovery.nudge_steps() ++ Runner.localize_program(Catalog.all_screens())
+    pid = start_machine(program, :localize)
+    state = %{state | phase: :localizing, goal: nil, task_pid: pid}
+    broadcast(state)
+    {:noreply, state}
   end
 
   defp next_run_label({:run_mirror_dungeon, picks, run_count, _config}),
