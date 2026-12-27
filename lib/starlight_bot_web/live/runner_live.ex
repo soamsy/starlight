@@ -42,6 +42,7 @@ defmodule StarlightBotWeb.Live.RunnerLive do
      |> assign_nav(nav)
      |> assign(:show_screen_times, false)
      |> assign(:show_forecast_info, false)
+     |> assign(:show_bonus_info, false)
      |> assign(:screen_view, "breakdown")
      |> assign(:screen_source, "live")
      |> assign(:screen_filter, %{run: nil, floor: nil})
@@ -104,6 +105,7 @@ defmodule StarlightBotWeb.Live.RunnerLive do
   def handle_event("hide_gift_popup", _params, socket), do: {:noreply, assign(socket, :gift_popup, nil)}
 
   def handle_event("toggle_forecast_info", _, socket), do: {:noreply, update(socket, :show_forecast_info, &(!&1))}
+  def handle_event("toggle_bonus_info", _, socket), do: {:noreply, update(socket, :show_bonus_info, &(!&1))}
 
   @impl true
   def handle_event("prepare_lineups", _, socket) do
