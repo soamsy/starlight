@@ -77,7 +77,7 @@ defmodule StarlightBot.SinnerProfiles do
           scan_w: sw,
           scan_h: sh,
           match_method: "gray",
-          confidence: 0.77,
+          confidence: 0.80,
           notes: "HD"
         })
 

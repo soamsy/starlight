@@ -30,7 +30,7 @@ defmodule Mix.Tasks.SinnerProfiles.Import do
   @region {60, 972, 45, 40}
   @scan_region {40, 972, 1840, 40}
   @match_method "gray"
-  @confidence 0.77
+  @confidence 0.80
 
   @impl Mix.Task
   def run(_args) do
