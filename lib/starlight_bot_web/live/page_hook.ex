@@ -38,7 +38,8 @@ defmodule StarlightBotWeb.Live.PageHook do
     StarlightBotWeb.Live.LinuxChecksLive => :linux_checks,
     StarlightBotWeb.Live.DataLive => :data,
     StarlightBotWeb.Live.ScreensLive => :screens,
-    StarlightBotWeb.Live.HdScanLive => :hd_scan
+    StarlightBotWeb.Live.HdScanLive => :hd_scan,
+    StarlightBotWeb.Live.TierListLive => :tier_list
   }
 
   def on_mount(:default, _params, _session, %{parent_pid: parent} = socket) when is_pid(parent), do: {:cont, socket}

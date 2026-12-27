@@ -1997,6 +1997,76 @@ const SortableList = {
   }
 }
 
+const TIER_DRAG_TYPE = "application/x-starlight-tier-profiles"
+
+const TierList = {
+  mounted() {
+    const zoneOf = (e) => eventElement(e)?.closest("[data-tier-drop]")
+    const marked = () => this.el.querySelectorAll("[data-drop-mark]")
+    const clear = () => {
+      this.el.querySelectorAll("[data-tier-drop]").forEach(el => el.classList.remove("bg-primary/15"))
+      marked().forEach(t => {
+        t.style.boxShadow = ""
+        delete t.dataset.dropMark
+      })
+    }
+    const insertionPoint = (zone, e, dragged) => {
+      const tiles = Array.from(zone.querySelectorAll("[data-profile]")).filter(t => !dragged.has(t.dataset.profile))
+      const hit = tiles.find(t => {
+        const r = t.getBoundingClientRect()
+        return e.clientY < r.top || (e.clientY <= r.bottom && e.clientX < r.left + r.width / 2)
+      })
+      return { hit, last: tiles[tiles.length - 1] }
+    }
+    this.el.addEventListener("click", (e) => {
+      const tile = eventElement(e)?.closest("[data-profile]")
+      if (!tile) return
+      this.pushEvent("toggle", { id: tile.dataset.profile, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey })
+    })
+    this.el.addEventListener("dragstart", (e) => {
+      const tile = eventElement(e)?.closest("[data-profile]")
+      if (!tile) return
+      const selected = Array.from(this.el.querySelectorAll("[data-profile].border-primary")).map(t => t.dataset.profile)
+      const ids = selected.includes(tile.dataset.profile) ? selected : [tile.dataset.profile]
+      this.dragIds = ids
+      this.dropTarget = null
+      e.dataTransfer.setData(TIER_DRAG_TYPE, JSON.stringify(ids))
+      e.dataTransfer.effectAllowed = "move"
+    })
+    this.el.addEventListener("dragover", (e) => {
+      const zone = zoneOf(e)
+      if (!zone || !e.dataTransfer.types.includes(TIER_DRAG_TYPE)) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = "move"
+      const { hit, last } = insertionPoint(zone, e, new Set(this.dragIds))
+      clear()
+      zone.classList.add("bg-primary/15")
+      if (hit) hit.style.boxShadow = "-4px 0 0 0 var(--color-primary)"
+      else if (last) last.style.boxShadow = "4px 0 0 0 var(--color-primary)"
+      ;(hit || last)?.setAttribute("data-drop-mark", "")
+      this.dropTarget = { tier: zone.dataset.tierDrop, before: hit ? hit.dataset.profile : "" }
+    })
+    this.el.addEventListener("dragleave", (e) => {
+      if (!this.el.contains(e.relatedTarget)) {
+        clear()
+        this.dropTarget = null
+      }
+    })
+    this.el.addEventListener("dragend", () => {
+      clear()
+      this.dropTarget = null
+    })
+    this.el.addEventListener("drop", (e) => {
+      const target = this.dropTarget
+      if (!target || !e.dataTransfer.types.includes(TIER_DRAG_TYPE)) return
+      e.preventDefault()
+      clear()
+      this.dropTarget = null
+      this.pushEvent("move", { ids: this.dragIds, tier: target.tier, before: target.before })
+    })
+  }
+}
+
 const GIFT_DRAG_TYPE = "application/x-starlight-gift"
 
 const GiftDragSource = {
@@ -3263,7 +3333,7 @@ const perfProbe = document.querySelector("meta[name=dev-js-log]") && !location.p
 const liveSocket = new LiveSocket("/live", Socket, {
   params: { _csrf_token: csrfToken },
   dom: perfProbe?.dom,
-  hooks: { Toasts, RunnerTabMemory, BattleTabMemory, ScreenshotCanvas, EnemyLabelCanvas, BattleInspectorCanvas, BattleHistoryCanvas, ChainPreviewCanvas, TargetPreviewCanvas, ActiveSkillsCanvas, DungeonInspectorCanvas, GiftInspectorCanvas, HdScanCanvas, TemplateTransfer, EditableNotes, PreserveScroll, ScrollToBottom, LogVirtual, PlanClipboard, ItemClipboard, PriorityChips, LocalStorageForm, SortableList, GiftDragSource, GiftDropZone, RegionDragDrop, ChannelBand, DblClickEvent, RightClickEvent, PriorityRightClick, PathPicker, DragScroll, HookPicker, AnchoredPopup, FloatingDropdown, HookNameList, HookOptions, OpenNewSelect, ViewMemory, BrowserMemory, GiftPopup, BossPopup, CabinetBracket, FocusSelect, GiftSearchNav, TeamSearch, WindowDrag, GameStream, InfoArrow, RunTimer }
+  hooks: { Toasts, RunnerTabMemory, BattleTabMemory, ScreenshotCanvas, EnemyLabelCanvas, BattleInspectorCanvas, BattleHistoryCanvas, ChainPreviewCanvas, TargetPreviewCanvas, ActiveSkillsCanvas, DungeonInspectorCanvas, GiftInspectorCanvas, HdScanCanvas, TierList, TemplateTransfer, EditableNotes, PreserveScroll, ScrollToBottom, LogVirtual, PlanClipboard, ItemClipboard, PriorityChips, LocalStorageForm, SortableList, GiftDragSource, GiftDropZone, RegionDragDrop, ChannelBand, DblClickEvent, RightClickEvent, PriorityRightClick, PathPicker, DragScroll, HookPicker, AnchoredPopup, FloatingDropdown, HookNameList, HookOptions, OpenNewSelect, ViewMemory, BrowserMemory, GiftPopup, BossPopup, CabinetBracket, FocusSelect, GiftSearchNav, TeamSearch, WindowDrag, GameStream, InfoArrow, RunTimer }
 })
 
 liveSocket.connect()
