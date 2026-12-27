@@ -635,6 +635,107 @@ const GiftInspectorCanvas = {
   }
 }
 
+const HdScanCanvas = {
+  mounted() {
+    const canvas = this.el
+    const ctx = canvas.getContext("2d")
+    canvas.width = 1920
+    canvas.height = 1080
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = "high"
+
+    let img = null
+    let selecting = false
+    let startPos = null
+    let sel = null
+    let overlays = []
+
+    const getImageCoords = (e) => {
+      const rect = canvas.getBoundingClientRect()
+      const scaleX = canvas.width / rect.width
+      const scaleY = canvas.height / rect.height
+      return {
+        x: Math.round((e.clientX - rect.left) * scaleX),
+        y: Math.round((e.clientY - rect.top) * scaleY)
+      }
+    }
+
+    const redraw = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      if (img) ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+
+      if (sel && sel.w >= 2 && sel.h >= 2) {
+        ctx.strokeStyle = "#60a5fa"
+        ctx.lineWidth = 2
+        ctx.setLineDash([6, 4])
+        ctx.strokeRect(sel.x, sel.y, sel.w, sel.h)
+        ctx.setLineDash([])
+      }
+
+      for (const o of overlays) {
+        ctx.strokeStyle = o.color || "#4ade80"
+        ctx.fillStyle = o.color || "#4ade80"
+        ctx.lineWidth = 2
+        if (o.type === "rect") ctx.strokeRect(o.x, o.y, o.w, o.h)
+        if (o.text) {
+          ctx.font = "bold 14px monospace"
+          ctx.fillText(o.text, o.text_x, o.text_y)
+        }
+      }
+    }
+
+    this.handleEvent("load_hd_scan_frame", ({ data }) => {
+      const newImg = new Image()
+      newImg.onload = () => { img = newImg; sel = null; overlays = []; redraw() }
+      newImg.src = "data:image/jpeg;base64," + data
+    })
+
+    this.handleEvent("set_hd_scan_region", (r) => {
+      sel = { x: r.x, y: r.y, w: r.w, h: r.h }
+      redraw()
+    })
+
+    this.handleEvent("show_hd_scan_overlays", ({ overlays: o }) => {
+      overlays = o || []
+      redraw()
+    })
+
+    canvas.addEventListener("mousedown", (e) => {
+      e.preventDefault()
+      selecting = true
+      startPos = getImageCoords(e)
+      sel = null
+      overlays = []
+      redraw()
+    })
+
+    canvas.addEventListener("mousemove", (e) => {
+      if (!selecting || !startPos) return
+      const cur = getImageCoords(e)
+      const x = Math.max(0, Math.min(startPos.x, cur.x))
+      const y = Math.max(0, Math.min(startPos.y, cur.y))
+      const w = Math.min(Math.abs(cur.x - startPos.x), canvas.width - x)
+      const h = Math.min(Math.abs(cur.y - startPos.y), canvas.height - y)
+      sel = { x, y, w, h }
+      redraw()
+    })
+
+    const finishSelect = () => {
+      if (!selecting) return
+      selecting = false
+      if (sel && sel.w >= 4 && sel.h >= 4) {
+        this.pushEvent("region_selected", sel)
+      } else {
+        sel = null
+        redraw()
+      }
+    }
+
+    canvas.addEventListener("mouseup", finishSelect)
+    canvas.addEventListener("mouseleave", finishSelect)
+  }
+}
+
 function openNotesEditor(cell) {
   const display = cell.querySelector(".notes-display")
   const editor = cell.querySelector(".notes-edit")
@@ -3162,7 +3263,7 @@ const perfProbe = document.querySelector("meta[name=dev-js-log]") && !location.p
 const liveSocket = new LiveSocket("/live", Socket, {
   params: { _csrf_token: csrfToken },
   dom: perfProbe?.dom,
-  hooks: { Toasts, RunnerTabMemory, BattleTabMemory, ScreenshotCanvas, EnemyLabelCanvas, BattleInspectorCanvas, BattleHistoryCanvas, ChainPreviewCanvas, TargetPreviewCanvas, ActiveSkillsCanvas, DungeonInspectorCanvas, GiftInspectorCanvas, TemplateTransfer, EditableNotes, PreserveScroll, ScrollToBottom, LogVirtual, PlanClipboard, ItemClipboard, PriorityChips, LocalStorageForm, SortableList, GiftDragSource, GiftDropZone, RegionDragDrop, ChannelBand, DblClickEvent, RightClickEvent, PriorityRightClick, PathPicker, DragScroll, HookPicker, AnchoredPopup, FloatingDropdown, HookNameList, HookOptions, OpenNewSelect, ViewMemory, BrowserMemory, GiftPopup, BossPopup, CabinetBracket, FocusSelect, GiftSearchNav, TeamSearch, WindowDrag, GameStream, InfoArrow, RunTimer }
+  hooks: { Toasts, RunnerTabMemory, BattleTabMemory, ScreenshotCanvas, EnemyLabelCanvas, BattleInspectorCanvas, BattleHistoryCanvas, ChainPreviewCanvas, TargetPreviewCanvas, ActiveSkillsCanvas, DungeonInspectorCanvas, GiftInspectorCanvas, HdScanCanvas, TemplateTransfer, EditableNotes, PreserveScroll, ScrollToBottom, LogVirtual, PlanClipboard, ItemClipboard, PriorityChips, LocalStorageForm, SortableList, GiftDragSource, GiftDropZone, RegionDragDrop, ChannelBand, DblClickEvent, RightClickEvent, PriorityRightClick, PathPicker, DragScroll, HookPicker, AnchoredPopup, FloatingDropdown, HookNameList, HookOptions, OpenNewSelect, ViewMemory, BrowserMemory, GiftPopup, BossPopup, CabinetBracket, FocusSelect, GiftSearchNav, TeamSearch, WindowDrag, GameStream, InfoArrow, RunTimer }
 })
 
 liveSocket.connect()

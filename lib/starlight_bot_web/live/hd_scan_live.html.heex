@@ -1,0 +1,96 @@
+<div class="flex h-full gap-3 overflow-hidden">
+<div class="flex flex-col flex-1 min-w-0 h-full gap-3 overflow-hidden">
+  <div class="flex items-center gap-3 shrink-0 flex-wrap">
+    <h1 class="text-lg font-bold">HD Profile Scan</h1>
+    <button phx-click="take_screenshot" class="btn btn-sm btn-primary">
+      <.icon name="lucide-camera" class="size-4" /> Take Screenshot
+    </button>
+    <button phx-click="use_default_region" class="btn btn-sm btn-ghost" disabled={is_nil(@mat)}>
+      <.icon name="lucide-scan" class="size-4" /> Default HD region
+    </button>
+    <span class="text-xs text-base-content/60">Drag on the screenshot to scan a region against every HD hook</span>
+    <form phx-change="set_threshold" class="flex items-center gap-1">
+      <label for="threshold" class="text-xs text-base-content/60">Min confidence</label>
+      <input type="number" id="threshold" name="threshold" value={@threshold} min="0" max="1" step="0.01"
+             phx-debounce="200" placeholder="per hook" class="input input-xs input-bordered w-24" />
+    </form>
+    <form phx-change="set_scale" class="flex items-center gap-1">
+      <label for="scale" class="text-xs text-base-content/60">Template scale %</label>
+      <input type="number" id="scale" name="scale" value={@scale} min="10" max="400" step="1"
+             phx-debounce="400" class="input input-xs input-bordered w-20" />
+    </form>
+    <span :if={@region} class="text-xs font-mono text-base-content/60">region {region_label(@region)}</span>
+    <span class="flex items-center gap-2 text-xs text-base-content/60">
+      <span class="inline-block size-2 rounded-sm bg-[#4ade80]"></span> uptie
+      <span class="inline-block size-2 rounded-sm bg-[#60a5fa]"></span> base
+    </span>
+  </div>
+
+  <div class="flex-1 min-h-0 overflow-y-auto flex flex-col gap-3">
+    <div class="flex items-center justify-center bg-base-200 rounded-lg border border-base-300 shrink-0" style="aspect-ratio: 16/9;">
+      <%= if @status != :idle do %>
+        <canvas id="hd-scan-canvas" phx-hook="HdScanCanvas" phx-update="ignore"
+                class="max-w-full max-h-full" style="aspect-ratio: 16/9;"></canvas>
+      <% else %>
+        <div class="text-base-content/40 text-sm">Take a screenshot to scan for HD profile templates</div>
+      <% end %>
+    </div>
+
+    <%= if @region do %>
+      <div class="text-xs text-base-content/60 shrink-0">
+        <span :if={@elapsed_ms}>scan took {elapsed_label(@elapsed_ms)} total, {elapsed_label(@batch_ms)} matching {length(@entries)} hooks · </span>{length(@results)} match(es) of {map_size(@scored)} scored hook(s)
+        <span :if={length(@results) > table_limit()}>, showing top {table_limit()}</span>
+      </div>
+      <div :if={@results != []} class="overflow-x-auto shrink-0">
+        <table class="table table-xs">
+          <thead>
+            <tr><th></th><th>profile</th><th>sinner</th><th>kind</th><th>hook</th><th>score</th><th>confidence</th><th>x</th><th>y</th></tr>
+          </thead>
+          <tbody>
+            <tr :for={r <- table_rows(@results)}>
+              <td><img src={~p"/hooks/#{r.hook}/thumb.png"} class="h-8 w-8 object-contain" /></td>
+              <td>{display_name(r.profile)}</td>
+              <td>{SinnerProfiles.label(r.profile.sinner)}</td>
+              <td>{r.kind}</td>
+              <td class="font-mono text-xs">{r.hook}</td>
+              <td>{pct(r.score)}</td>
+              <td>{pct(r.confidence)}</td>
+              <td>{elem(r.rect, 0)}</td>
+              <td>{elem(r.rect, 1)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    <% end %>
+  </div>
+</div>
+
+<aside class="w-72 shrink-0 flex flex-col h-full rounded-lg border border-base-300 bg-base-100 overflow-hidden">
+  <% {done, total} = @progress %>
+  <div class="p-2 flex flex-col gap-1 border-b border-base-300 shrink-0">
+    <div class="flex items-center justify-between text-xs">
+      <span class="font-semibold">HD hooks</span>
+      <span class="font-mono text-base-content/60">{done}/{total}</span>
+    </div>
+    <progress class={["progress w-full", if(scanning?(assigns), do: "progress-primary", else: "progress-success")]} value={done} max={max(total, 1)}></progress>
+    <label class="flex items-center gap-2 cursor-pointer text-xs">
+      <input type="checkbox" class="toggle toggle-xs" checked={@only_matches} phx-click="toggle_only_matches" />
+      matches only
+    </label>
+  </div>
+  <ul id="hd-hooks" phx-update="stream" class="flex-1 min-h-0 overflow-y-auto">
+    <li :for={{dom_id, row} <- @streams.hooks} id={dom_id}
+        class={["flex items-center gap-2 px-2 py-1 text-xs border-b border-base-200", row.status == :match && "bg-success/10", row.status in [:pending, :skipped] && "text-base-content/40"]}>
+      <span class="w-4 shrink-0 flex justify-center">
+        <.icon :if={row.status == :running} name="lucide-filled-circle" class="size-3 text-primary" />
+        <.icon :if={row.status == :match} name="lucide-check" class="size-4 text-success" />
+        <.icon :if={row.status == :no_match} name="lucide-x" class="size-4 text-base-content/40" />
+        <.icon :if={row.status == :skipped} name="lucide-minus" class="size-4" />
+        <.icon :if={row.status == :pending} name="lucide-circle" class="size-3" />
+      </span>
+      <span class="flex-1 min-w-0 truncate" title={row.hook}>{display_name(row.profile)} <span class="text-base-content/50">{row.kind}</span></span>
+      <span :if={row.score} class="font-mono text-base-content/60">{pct(row.score)}</span>
+    </li>
+  </ul>
+</aside>
+</div>

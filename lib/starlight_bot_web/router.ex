@@ -30,6 +30,7 @@ defmodule StarlightBotWeb.Router do
       live "/log", Live.LogLive
       live "/data", Live.DataLive
       live "/screens", Live.ScreensLive
+      live "/hd-scan", Live.HdScanLive
       live "/linux-checks", Live.LinuxChecksLive
       live "/windows-checks", Live.LinuxChecksLive, :windows
     end
