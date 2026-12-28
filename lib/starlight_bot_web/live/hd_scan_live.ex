@@ -9,7 +9,7 @@ defmodule StarlightBotWeb.Live.HdScanLive do
   @colors %{uptie: "#4ade80", base: "#60a5fa"}
 
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(params, _session, socket) do
     if Data.authoring?() do
       entries = HdProfileScan.entries(SinnerProfiles.list())
 
@@ -21,8 +21,11 @@ defmodule StarlightBotWeb.Live.HdScanLive do
        |> assign(:entries, entries)
        |> assign(:scored, %{})
        |> assign(:threshold, nil)
-       |> assign(:scale, 100)
+       |> assign(:scale, parse_scale(Map.get(params, "scale", 100)))
+       |> assign(:mask_top, parse_mask(Map.get(params, "mask_top", 0)))
+       |> assign(:mask_bottom, parse_mask(Map.get(params, "mask_bottom", 0)))
        |> assign(:only_matches, false)
+       |> assign(:sort_by_score, false)
        |> assign(:scan, nil)
        |> assign(:elapsed_ms, nil)
     |> assign(:batch_ms, nil)
@@ -92,8 +95,22 @@ defmodule StarlightBotWeb.Live.HdScanLive do
     end
   end
 
+  def handle_event("set_mask", %{"mask_top" => top, "mask_bottom" => bottom}, socket) do
+    {top, bottom} = clamp_mask(parse_mask(top), parse_mask(bottom))
+    socket = socket |> assign(:mask_top, top) |> assign(:mask_bottom, bottom)
+
+    case socket.assigns do
+      %{region: region, mat: mat} when not is_nil(region) and not is_nil(mat) -> {:noreply, start_scan(socket, region)}
+      _ -> {:noreply, socket}
+    end
+  end
+
   def handle_event("toggle_only_matches", _, socket) do
     {:noreply, socket |> assign(:only_matches, !socket.assigns.only_matches) |> reset_rows()}
+  end
+
+  def handle_event("toggle_sort_by_score", _, socket) do
+    {:noreply, socket |> assign(:sort_by_score, !socket.assigns.sort_by_score) |> reset_rows()}
   end
 
   @impl true
@@ -110,7 +127,7 @@ defmodule StarlightBotWeb.Live.HdScanLive do
       end)
 
     previous = socket.assigns.results
-    socket = events |> Enum.reduce(socket, &handle_scan_event/2) |> assign_results()
+    socket = events |> Enum.reduce(socket, &handle_scan_event/2) |> assign_results() |> resort_rows()
     if socket.assigns.results == previous, do: socket, else: push_overlays(socket)
   end
 
@@ -142,8 +159,12 @@ defmodule StarlightBotWeb.Live.HdScanLive do
     mat = socket.assigns.mat
     entries = socket.assigns.entries
     scale = socket.assigns.scale
+    mask_rows = {socket.assigns.mask_top, socket.assigns.mask_bottom}
 
-    {:ok, pid} = Task.start(fn -> HdProfileScan.run_batched(mat, region, entries, &send(parent, {:hd_scan, ref, &1}), scale: scale) end)
+    {:ok, pid} =
+      Task.start(fn ->
+        HdProfileScan.run_batched(mat, region, entries, &send(parent, {:hd_scan, ref, &1}), scale: scale, mask_rows: mask_rows)
+      end)
 
     socket
     |> assign(:scan, %{ref: ref, pid: pid, started_at: System.monotonic_time(:millisecond)})
@@ -191,14 +212,21 @@ defmodule StarlightBotWeb.Live.HdScanLive do
           row_visible?(row, socket.assigns.only_matches),
           do: row
 
+    rows = if socket.assigns.sort_by_score, do: Enum.sort_by(rows, &(&1.score || -1), :desc), else: rows
+
     stream(socket, :hooks, rows, reset: true)
   end
+
+  defp resort_rows(%{assigns: %{sort_by_score: true}} = socket), do: reset_rows(socket)
+  defp resort_rows(socket), do: socket
 
   defp row_for(entry, nil, _threshold), do: Map.merge(entry, %{status: :pending, score: nil})
   defp row_for(entry, result, threshold), do: Map.merge(entry, %{status: row_status(result, threshold), score: result.score})
 
   defp row_status(%{score: score, confidence: confidence}, nil), do: if(score >= confidence, do: :match, else: :no_match)
   defp row_status(%{score: score}, threshold), do: if(score >= threshold, do: :match, else: :no_match)
+
+  defp insert_row(%{assigns: %{sort_by_score: true}} = socket, _entry, _status, _score), do: socket
 
   defp insert_row(socket, entry, status, score) do
     row = Map.merge(entry, %{status: status, score: score})
@@ -214,6 +242,9 @@ defmodule StarlightBotWeb.Live.HdScanLive do
 
   def display_name(profile), do: profile.name_en || profile.name
 
+  def threshold_value(nil), do: nil
+  def threshold_value(threshold), do: Float.round(threshold * 100, 1)
+
   def pct(score), do: "#{Float.round(score * 100, 1)}%"
 
   def table_rows(results), do: Enum.take(results, @table_limit)
@@ -228,15 +259,25 @@ defmodule StarlightBotWeb.Live.HdScanLive do
   def scanning?(%{scan: scan}), do: scan != nil
 
   defp parse_scale(value) do
-    case Integer.parse(to_string(value)) do
+    case Float.parse(to_string(value)) do
       {n, _} when n >= 10 and n <= 400 -> n
       _ -> 100
     end
   end
 
+  defp parse_mask(value) do
+    case Float.parse(to_string(value)) do
+      {n, _} when n >= 0 and n <= 90 -> n
+      _ -> 0
+    end
+  end
+
+  defp clamp_mask(top, bottom) when top + bottom <= 90, do: {top, bottom}
+  defp clamp_mask(top, _bottom), do: {top, 90 - top}
+
   defp parse_threshold(value) do
     case Float.parse(to_string(value)) do
-      {n, _} when n >= 0 and n <= 1 -> n
+      {n, _} when n >= 0 and n <= 100 -> n / 100
       _ -> nil
     end
   end

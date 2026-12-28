@@ -10,14 +10,22 @@
     </button>
     <span class="text-xs text-base-content/60">Drag on the screenshot to scan a region against every HD hook</span>
     <form phx-change="set_threshold" class="flex items-center gap-1">
-      <label for="threshold" class="text-xs text-base-content/60">Min confidence</label>
-      <input type="number" id="threshold" name="threshold" value={@threshold} min="0" max="1" step="0.01"
+      <label for="threshold" class="text-xs text-base-content/60">Min confidence %</label>
+      <input type="number" id="threshold" name="threshold" value={threshold_value(@threshold)} min="0" max="100" step="0.1"
              phx-debounce="200" placeholder="per hook" class="input input-xs input-bordered w-24" />
     </form>
     <form phx-change="set_scale" class="flex items-center gap-1">
       <label for="scale" class="text-xs text-base-content/60">Template scale %</label>
-      <input type="number" id="scale" name="scale" value={@scale} min="10" max="400" step="1"
+      <input type="number" id="scale" name="scale" value={@scale} min="10" max="400" step="0.1"
              phx-debounce="400" class="input input-xs input-bordered w-20" />
+    </form>
+    <form phx-change="set_mask" class="flex items-center gap-1">
+      <label for="mask_top" class="text-xs text-base-content/60">Mask top %</label>
+      <input type="number" id="mask_top" name="mask_top" value={@mask_top} min="0" max="90" step="1"
+             phx-debounce="400" class="input input-xs input-bordered w-16" />
+      <label for="mask_bottom" class="text-xs text-base-content/60">bottom %</label>
+      <input type="number" id="mask_bottom" name="mask_bottom" value={@mask_bottom} min="0" max="90" step="1"
+             phx-debounce="400" class="input input-xs input-bordered w-16" />
     </form>
     <span :if={@region} class="text-xs font-mono text-base-content/60">region {region_label(@region)}</span>
     <span class="flex items-center gap-2 text-xs text-base-content/60">
@@ -76,6 +84,10 @@
     <label class="flex items-center gap-2 cursor-pointer text-xs">
       <input type="checkbox" class="toggle toggle-xs" checked={@only_matches} phx-click="toggle_only_matches" />
       matches only
+    </label>
+    <label class="flex items-center gap-2 cursor-pointer text-xs">
+      <input type="checkbox" class="toggle toggle-xs" checked={@sort_by_score} phx-click="toggle_sort_by_score" />
+      best matches first
     </label>
   </div>
   <ul id="hd-hooks" phx-update="stream" class="flex-1 min-h-0 overflow-y-auto">

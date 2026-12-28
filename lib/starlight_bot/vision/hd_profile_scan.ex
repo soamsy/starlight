@@ -47,6 +47,7 @@ defmodule StarlightBot.Vision.HdProfileScan do
 
   def run(mat, region, entries, notify, opts \\ []) do
     scale = Keyword.get(opts, :scale, 100)
+    mask_rows = Keyword.get(opts, :mask_rows, {0, 0})
     {rx, ry, rw, rh} = region = clamp(region)
     gray = mat |> Frame.crop(region) |> Evision.cvtColor(@color_bgr2gray)
     coarse = Evision.resize(gray, {max(1, round(rw / @coarse_factor)), max(1, round(rh / @coarse_factor))}, interpolation: @inter_area)
@@ -57,7 +58,7 @@ defmodule StarlightBot.Vision.HdProfileScan do
     |> Task.async_stream(
       fn entry ->
         notify.({:started, entry})
-        notify.({:scored, entry, score(entry, mats, {rx, ry}, {rw, rh}, scale)})
+        notify.({:scored, entry, score(entry, mats, {rx, ry}, {rw, rh}, scale, mask_rows)})
       end,
       max_concurrency: System.schedulers_online(),
       timeout: :infinity
@@ -98,20 +99,36 @@ defmodule StarlightBot.Vision.HdProfileScan do
   def visible(results, nil), do: Enum.filter(results, &(&1.score >= &1.confidence))
   def visible(results, threshold), do: Enum.filter(results, &(&1.score >= threshold))
 
-  defp score(%{hook: hook_name} = entry, mats, {ox, oy}, {rw, rh}, scale) do
+  defp score(%{hook: hook_name} = entry, mats, {ox, oy}, {rw, rh}, scale, mask_rows) do
     with atom when is_atom(atom) <- String.to_existing_atom(hook_name),
          {:ok, %{method: :gray, gray_mat: base} = hook} when not is_nil(base) <- HookRegistry.find(atom),
-         tmpl = resize(base, scale, nil),
-         {th, tw} = size(tmpl),
+         full = resize(base, scale, nil),
+         {th, tw} = size(full),
          true <- tw <= rw and th <= rh,
-         mask = hook.mask_mat && resize(hook.mask_mat, scale, @inter_nearest),
+         {top_rows, keep_rows} = row_bounds(th, mask_rows),
+         whole? = keep_rows == th,
+         tmpl = crop_rows(full, top_rows, keep_rows, whole?),
+         mask = crop_rows(hook.mask_mat && resize(hook.mask_mat, scale, @inter_nearest), top_rows, keep_rows, whole?),
          {score, {x, y}} when is_number(score) <- best_match(mats, tmpl, mask) do
-      Map.merge(entry, %{score: score, confidence: hook.confidence, rect: {x + ox, y + oy, tw, th}})
+      Map.merge(entry, %{score: score, confidence: hook.confidence, rect: {x + ox, y + oy - top_rows, tw, th}})
     else
       _ -> nil
     end
   rescue
     ArgumentError -> nil
+  end
+
+  defp row_bounds(th, {top, bottom}) do
+    top_rows = round(th * top / 100)
+    {top_rows, max(1, th - top_rows - round(th * bottom / 100))}
+  end
+
+  defp crop_rows(mat, _top_rows, _keep_rows, true), do: mat
+  defp crop_rows(nil, _top_rows, _keep_rows, _whole?), do: nil
+
+  defp crop_rows(mat, top_rows, keep_rows, false) do
+    {_h, w} = size(mat)
+    Evision.Mat.roi(mat, {0, top_rows, w, keep_rows})
   end
 
   defp resize(mat, 100, _interpolation), do: mat
