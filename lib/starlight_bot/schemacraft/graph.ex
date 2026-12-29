@@ -6,7 +6,13 @@ defmodule StarlightBot.Schemacraft.Graph do
   @stuck_limit 3
   @outbound_skips 1
 
-  def new, do: %{nodes: %{}, dante: {0, 0}, blocked: MapSet.new(), dead: MapSet.new(), refusals: %{}, streak: nil, wipes: 0}
+  def new, do: %{nodes: %{}, dante: {0, 0}, blocked: MapSet.new(), dead: MapSet.new(), refusals: %{}, streak: nil, wipes: 0, sealed: MapSet.new()}
+
+  def next_floor(graph, entered_from) do
+    {ox, oy} = entered_from || graph.dante
+    known = [graph.dante | Map.keys(graph.nodes) ++ MapSet.to_list(graph.sealed)]
+    %{new() | sealed: MapSet.new(known, fn {x, y} -> {x - ox, y - oy} end)}
+  end
 
   def pitch, do: @pitch
 
@@ -50,6 +56,8 @@ defmodule StarlightBot.Schemacraft.Graph do
   defp dist(graph, from, to), do: path_distance(graph, from, to) || distance(from, to)
 
   def observe(graph, detections) do
+    detections = Enum.reject(detections, fn {cell, _kind} -> MapSet.member?(graph.sealed, cell) end)
+
     seen =
       Enum.reduce(detections, %{}, fn {cell, kind}, acc ->
         Map.update(acc, cell, kind, fn existing -> if existing == :clear or kind == :clear, do: :clear, else: kind end)
@@ -136,9 +144,12 @@ defmodule StarlightBot.Schemacraft.Graph do
         {cell, _leg} -> approach(reachable, cell, graph, mode, 0)
       end
 
-    case choice do
-      nil -> {nil, mode, reason}
-      cell -> {cell, mode, reason_for(reason, target, cell)}
+    respite_in_reach = nearest(graph, graph.dante, for({cell, :respite} <- reachable, do: cell))
+
+    cond do
+      choice == nil -> {nil, mode, reason}
+      respite_in_reach != nil and Map.get(reachable, choice) == :boss -> {respite_in_reach, mode, "respite is in reach, taking it before the boss"}
+      true -> {choice, mode, reason_for(reason, target, choice)}
     end
   end
 

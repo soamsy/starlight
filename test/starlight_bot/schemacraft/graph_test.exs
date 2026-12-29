@@ -104,6 +104,33 @@ defmodule StarlightBot.Schemacraft.GraphTest do
     assert {{2, 0}, :hustle, _} = Graph.pick(graph, 5, 3, 2)
   end
 
+  test "a respite in reach is taken instead of the boss" do
+    {graph, _} = Graph.observe(Graph.new(), [{{1, 0}, :respite}, {{2, 0}, :boss}])
+    assert {{1, 0}, :hustle, "respite is in reach" <> _} = Graph.pick(graph, 5, 3, 2)
+    assert {{1, 0}, :sweep, "respite is in reach" <> _} = Graph.pick(graph, 1, 0, 2)
+    graph = Graph.kill(graph, {1, 0})
+    assert {{2, 0}, _, _} = Graph.pick(graph, 5, 3, 2)
+  end
+
+  test "after a floor bump, every node known before it is sealed off and re-detections are ignored" do
+    {graph, _} = Graph.observe(Graph.new(), [{{1, 0}, :encounter}, {{2, 0}, :respite}, {{3, 0}, :boss}])
+    graph = Graph.visit(graph, {2, 0})
+    next = Graph.next_floor(graph, {3, 0})
+    assert next.dante == {0, 0}
+    assert next.nodes == %{}
+    assert MapSet.equal?(next.sealed, MapSet.new([{-2, 0}, {-1, 0}, {0, 0}]))
+    {next, :merged} = Graph.observe(next, [{{-2, 0}, :encounter}, {{-1, 0}, :boss}, {{1, 0}, :encounter}, {{2, 0}, :encounter}])
+    assert next.nodes == %{{1, 0} => :encounter, {2, 0} => :encounter}
+    assert Graph.path_distance(next, {0, 0}, {-2, 0}) == nil
+    assert {{1, 0}, _, _} = Graph.pick(next, 1, 0, 3)
+  end
+
+  test "sealed cells carry through a second bump" do
+    {graph, _} = Graph.observe(Graph.new(), [{{1, 0}, :boss}])
+    second = graph |> Graph.next_floor({1, 0}) |> Graph.visit({2, 0}) |> Graph.next_floor({2, 0})
+    assert MapSet.equal?(second.sealed, MapSet.new([{-3, 0}, {-2, 0}, {0, 0}]))
+  end
+
   test "floor 3 sweeps for five rolls then hustles" do
     assert Graph.mode(3, 4) == :sweep
     assert Graph.mode(3, 5) == :hustle

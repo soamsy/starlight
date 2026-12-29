@@ -1,7 +1,7 @@
 defmodule StarlightBotWeb.Components.SchemacraftPanel do
   use StarlightBotWeb, :html
 
-  alias StarlightBot.Schemacraft.Scoring
+  alias StarlightBot.Schemacraft.{Memory, Scoring}
   alias StarlightBot.SinnerProfiles
   alias StarlightBotWeb.Components.WindowGate
 
@@ -70,6 +70,7 @@ defmodule StarlightBotWeb.Components.SchemacraftPanel do
         <div class="flex flex-col gap-1">
           <div class="flex flex-wrap gap-1">
             <span class="badge badge-accent font-mono">Run {@sc.runs_done + 1}/{@sc.runs_total}</span>
+            <span :if={@sc[:started_at]} class="badge badge-accent badge-outline font-mono">{Memory.format_duration(Memory.elapsed_ms(@sc))}</span>
             <span class="badge badge-primary font-mono">Schema {@sc.floor}</span>
             <span class="badge badge-ghost font-mono">Roll {@sc.roll || "-"}</span>
             <span class="badge badge-ghost font-mono">Rolls used {@sc.rolls_used}</span>
@@ -77,6 +78,9 @@ defmodule StarlightBotWeb.Components.SchemacraftPanel do
             <span class="badge badge-ghost font-mono">Team {length(@sc.sinners)}/{@cap}</span>
             <span :if={@sc.next_battle == :boss} class="badge badge-error font-mono">Boss next</span>
             <span :if={@sc.floor_bump_locked?} class="badge badge-ghost font-mono">Bump locked</span>
+          </div>
+          <div :if={@sc[:run_times] not in [nil, []]} class="text-xs text-base-content/60">
+            Run times: {@sc.run_times |> Enum.with_index(1) |> Enum.map_join(", ", fn {ms, n} -> "#{n}: #{Memory.format_duration(ms)}" end)}
           </div>
           <div :if={@sc.pack} class="text-xs text-base-content/60">Pack: {@sc.pack.identity} identity, {@sc.pack.ego} ego</div>
           <div :if={@sc.slivers != %{}} class="text-xs text-base-content/60">
