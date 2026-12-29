@@ -3156,7 +3156,7 @@ const TemplateTransfer = {
   }
 }
 
-const NAV_HOTKEYS = { "1": "1", "2": "2", "3": "3", "4": "4", "5": "5", "6": "6" }
+const NAV_HOTKEYS = { "1": "1", "2": "2", "3": "3", "4": "4", "5": "5", "6": "6", "7": "7" }
 
 const inTauri = "__TAURI_INTERNALS__" in window
 if (inTauri) document.documentElement.dataset.shell = "tauri"

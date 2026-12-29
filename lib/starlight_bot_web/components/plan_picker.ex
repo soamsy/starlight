@@ -12,7 +12,7 @@ defmodule StarlightBotWeb.Components.PlanPicker do
   def pane_tabs(assigns) do
     ~H"""
     <div :if={@team_id} class={["join shrink-0", !@on_page && "grayscale opacity-60 transition hover:opacity-100 hover:grayscale-0"]}>
-      <.link :for={{pane, label, key} <- [{"battle", "Battle", "3"}, {"packs", "Packs", "4"}, {"gifts", "Gifts", "5"}, {"stats", "Stats", "6"}]}
+      <.link :for={{pane, label, key} <- [{"battle", "Battle", "4"}, {"packs", "Packs", "5"}, {"gifts", "Gifts", "6"}, {"stats", "Stats", "7"}]}
              {pane_link(@on_page, ~p"/teams?team=#{@team_id}&pane=#{pane}")}
              data-hotkey={key}
              title={label}
