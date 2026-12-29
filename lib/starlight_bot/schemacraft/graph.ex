@@ -4,6 +4,7 @@ defmodule StarlightBot.Schemacraft.Graph do
   @sweep_rolls %{1 => :all, 2 => :all, 3 => 5, 4 => 3, 5 => 3}
   @dead_refusals 2
   @stuck_limit 3
+  @outbound_skips 1
 
   def new, do: %{nodes: %{}, dante: {0, 0}, blocked: MapSet.new(), dead: MapSet.new(), refusals: %{}, streak: nil, wipes: 0}
 
@@ -26,6 +27,27 @@ defmodule StarlightBot.Schemacraft.Graph do
   end
 
   def distance({ax, ay}, {bx, by}), do: abs(ax - bx) + abs(ay - by)
+
+  def path_distance(_graph, same, same), do: 0
+
+  def path_distance(graph, from, to) do
+    passable = graph.nodes |> Map.keys() |> MapSet.new() |> MapSet.put(graph.dante)
+    walk(passable, [from], MapSet.new([from]), to, 1)
+  end
+
+  defp walk(_passable, [], _seen, _to, _steps), do: nil
+
+  defp walk(passable, frontier, seen, to, steps) do
+    next =
+      frontier
+      |> Enum.flat_map(fn {x, y} -> [{x + 1, y}, {x - 1, y}, {x, y + 1}, {x, y - 1}] end)
+      |> Enum.filter(&(MapSet.member?(passable, &1) and not MapSet.member?(seen, &1)))
+      |> Enum.uniq()
+
+    if to in next, do: steps, else: walk(passable, next, MapSet.union(seen, MapSet.new(next)), to, steps + 1)
+  end
+
+  defp dist(graph, from, to), do: path_distance(graph, from, to) || distance(from, to)
 
   def observe(graph, detections) do
     seen =
@@ -62,7 +84,7 @@ defmodule StarlightBot.Schemacraft.Graph do
   def guard(graph, floor, rolls_used) do
     target = current_target(graph, floor, rolls_used)
     size = map_size(graph.nodes)
-    distance = target && distance(graph.dante, target)
+    distance = target && dist(graph, graph.dante, target)
 
     streak =
       case graph.streak do
@@ -109,8 +131,9 @@ defmodule StarlightBot.Schemacraft.Graph do
     choice =
       case {target, leg} do
         {nil, _leg} -> land_on_battle(reachable, graph, fn _cell -> true end) || explore(reachable, graph)
-        {cell, {:inbound, exit}} -> land_on_battle(reachable, graph, &(distance(&1, exit) <= distance(graph.dante, exit))) || approach(reachable, cell, graph, mode)
-        {cell, _leg} -> approach(reachable, cell, graph, mode)
+        {cell, {:inbound, exit}} -> land_on_battle(reachable, graph, &(dist(graph, &1, exit) <= dist(graph, graph.dante, exit))) || approach(reachable, cell, graph, mode, 0)
+        {cell, :outbound} -> approach(reachable, cell, graph, mode, @outbound_skips)
+        {cell, _leg} -> approach(reachable, cell, graph, mode, 0)
       end
 
     case choice do
@@ -134,9 +157,9 @@ defmodule StarlightBot.Schemacraft.Graph do
         %{
           cell: cell,
           kind: kind,
-          hop: distance(graph.dante, cell),
+          hop: dist(graph, graph.dante, cell),
           from_origin: distance({0, 0}, cell),
-          skips: if(kind in @battle_kinds, do: Enum.filter(battles, &skips_battle?(graph.dante, cell, [&1])), else: [])
+          skips: if(kind in @battle_kinds, do: Enum.filter(battles, &skips_battle?(graph, graph.dante, cell, [&1])), else: [])
         }
       end)
       |> Enum.sort_by(&{&1.hop, &1.cell})
@@ -171,7 +194,7 @@ defmodule StarlightBot.Schemacraft.Graph do
   defp reachable(graph, roll) do
     graph.nodes
     |> Enum.filter(fn {cell, _kind} ->
-      d = distance(graph.dante, cell)
+      d = dist(graph, graph.dante, cell)
       d >= 1 and (roll == nil or d <= roll) and not MapSet.member?(graph.blocked, cell) and not MapSet.member?(graph.dead, cell)
     end)
     |> Map.new()
@@ -187,19 +210,17 @@ defmodule StarlightBot.Schemacraft.Graph do
   end
 
   defp exit_cell([], [], _graph), do: nil
-  defp exit_cell(respite, boss, graph), do: Enum.min_by(boss ++ respite, &{if(&1 in boss, do: 0, else: 1), distance(graph.dante, &1), &1})
+  defp exit_cell(respite, boss, graph), do: Enum.min_by(boss ++ respite, &{if(&1 in boss, do: 0, else: 1), dist(graph, graph.dante, &1), &1})
 
   defp exit_reason(exit, boss), do: if(exit in boss, do: "heading to boss", else: "heading to respite")
 
   defp sweep_target(graph, battles, exit) do
-    here = distance(graph.dante, exit)
-    far_reached = graph |> visited_cells() |> Enum.map(&distance(&1, exit)) |> Enum.max(fn -> here end) |> max(here)
-    {ahead, level_or_behind} = Enum.split_with(battles, &(distance(&1, exit) > here))
+    here = dist(graph, graph.dante, exit)
+    {ahead, level_or_behind} = Enum.split_with(battles, &(dist(graph, &1, exit) > here))
 
     cond do
-      here >= far_reached and ahead != [] -> {far_end(graph, ahead, exit), "sweeping, hopping to the far end away from the exit", :outbound}
-      level_or_behind != [] -> {nearest(graph.dante, level_or_behind), "sweeping, hopping back toward the exit over unvisited battles", {:inbound, exit}}
-      true -> {far_end(graph, ahead, exit), "sweeping, branch finished, hopping to the far end of the next", :outbound}
+      ahead != [] -> {far_end(graph, ahead, exit), "sweeping, hopping to the far end away from the exit", :outbound}
+      true -> {nearest(graph, graph.dante, level_or_behind), "sweeping, hopping back toward the exit over unvisited battles", {:inbound, exit}}
     end
   end
 
@@ -208,32 +229,32 @@ defmodule StarlightBot.Schemacraft.Graph do
 
     reachable
     |> Enum.filter(fn {cell, kind} ->
-      kind in @battle_kinds and allowed?.(cell) and not skips_battle?(graph.dante, cell, unvisited)
+      kind in @battle_kinds and allowed?.(cell) and not skips_battle?(graph, graph.dante, cell, unvisited)
     end)
-    |> Enum.max_by(fn {cell, _kind} -> {distance(graph.dante, cell), -distance({0, 0}, cell)} end, fn -> nil end)
+    |> Enum.max_by(fn {cell, _kind} -> {dist(graph, graph.dante, cell), -distance({0, 0}, cell)} end, fn -> nil end)
     |> case do
       nil -> nil
       {cell, _kind} -> cell
     end
   end
 
-  defp skips_battle?(from, to, battles) do
-    Enum.any?(battles, fn battle ->
-      battle != to and distance(from, battle) + distance(battle, to) == distance(from, to)
+  defp skips_battle?(graph, from, to, battles), do: skipped_battles(graph, from, to, battles) != []
+
+  defp skipped_battles(graph, from, to, battles) do
+    Enum.filter(battles, fn battle ->
+      battle != to and dist(graph, from, battle) + dist(graph, battle, to) == dist(graph, from, to)
     end)
   end
 
-  defp far_end(graph, battles, exit), do: Enum.max_by(battles, &{distance(&1, exit), -distance(graph.dante, &1)})
+  defp far_end(graph, battles, exit), do: Enum.max_by(battles, &{dist(graph, &1, exit), -dist(graph, graph.dante, &1)})
 
-  defp visited_cells(graph), do: [graph.dante | kind_cells(graph, :clear)]
+  defp nearest(graph, from, cells), do: Enum.min_by(cells, &dist(graph, from, &1), fn -> nil end)
 
-  defp nearest(from, cells), do: Enum.min_by(cells, &distance(from, &1), fn -> nil end)
-
-  defp approach(reachable, target, graph, mode) do
+  defp approach(reachable, target, graph, mode, allowance) do
     reachable
-    |> without_skips(graph, mode)
+    |> without_skips(graph, mode, allowance)
     |> Enum.min_by(
-      fn {cell, kind} -> {distance(cell, target), kind_penalty(kind), distance(graph.dante, cell)} end,
+      fn {cell, kind} -> {dist(graph, cell, target), kind_penalty(kind), dist(graph, graph.dante, cell)} end,
       fn -> nil end
     )
     |> case do
@@ -242,21 +263,21 @@ defmodule StarlightBot.Schemacraft.Graph do
     end
   end
 
-  defp without_skips(reachable, graph, :sweep) do
+  defp without_skips(reachable, graph, :sweep, allowance) do
     unvisited = kind_cells(graph, @battle_kinds)
 
-    case Enum.reject(reachable, fn {cell, _kind} -> skips_battle?(graph.dante, cell, unvisited) end) do
+    case Enum.reject(reachable, fn {cell, _kind} -> length(skipped_battles(graph, graph.dante, cell, unvisited)) > allowance end) do
       [] -> Map.to_list(reachable)
       inching -> inching
     end
   end
 
-  defp without_skips(reachable, _graph, _mode), do: Map.to_list(reachable)
+  defp without_skips(reachable, _graph, _mode, _allowance), do: Map.to_list(reachable)
 
   defp explore(reachable, graph) do
     reachable
     |> candidates()
-    |> Enum.max_by(fn {cell, kind} -> {-kind_penalty(kind), distance(graph.dante, cell), distance({0, 0}, cell)} end, fn -> nil end)
+    |> Enum.max_by(fn {cell, kind} -> {-kind_penalty(kind), dist(graph, graph.dante, cell), distance({0, 0}, cell)} end, fn -> nil end)
     |> case do
       nil -> nil
       {cell, _kind} -> cell

@@ -29,6 +29,44 @@ defmodule StarlightBot.Schemacraft.GraphTest do
     assert {{0, 2}, :sweep, _} = Graph.pick(graph, 1, 0, 3)
   end
 
+  test "with battles on both sides of the exit, the far side is swept before the one beside the exit" do
+    nodes = [{{0, 0}, :clear}, {{0, 1}, :clear}, {{0, 2}, :clear}, {{-1, 2}, :encounter}, {{-2, 2}, :respite}, {{2, 0}, :encounter}, {{2, 1}, :encounter}]
+    {graph, _} = Graph.observe(Graph.new(), nodes)
+    graph = Graph.visit(graph, {0, 2})
+    assert {{0, 0}, :sweep, "sweeping, hopping to the far end" <> _} = Graph.pick(graph, 1, 0, 2)
+  end
+
+  test "a node that is close on the grid but far along the known path is out of reach" do
+    nodes = [{{0, 0}, :clear}, {{1, 0}, :clear}, {{2, 0}, :clear}, {{0, 1}, :clear}, {{0, 2}, :clear}, {{-2, 2}, :respite}, {{2, 1}, :encounter}]
+    {graph, _} = Graph.observe(Graph.new(), nodes)
+    graph = Graph.visit(graph, {0, 2})
+    assert Graph.distance({0, 2}, {2, 1}) == 3
+    assert Graph.path_distance(graph, {0, 2}, {2, 1}) == 5
+    assert {{1, 0}, :sweep, _} = Graph.pick(graph, 1, 0, 3)
+  end
+
+  test "with no known path to a node, grid distance is the fallback" do
+    {graph, _} = Graph.observe(Graph.new(), [{{1, 1}, :encounter}])
+    assert Graph.path_distance(graph, {0, 0}, {1, 1}) == nil
+    assert {{1, 1}, :sweep, _} = Graph.pick(graph, 1, 0, 2)
+    assert {nil, :sweep, _} = Graph.pick(graph, 1, 0, 1)
+  end
+
+  test "heading away from the exit, a hop may skip one battle but never two" do
+    nodes = [{{0, 0}, :clear}] ++ for(x <- 1..5, do: {{x, 0}, :encounter}) ++ [{{-1, 0}, :respite}]
+    {graph, _} = Graph.observe(Graph.new(), nodes)
+    assert {{2, 0}, :sweep, "sweeping, hopping to the far end" <> _} = Graph.pick(graph, 1, 0, 5)
+    assert {{1, 0}, :sweep, _} = Graph.pick(graph, 1, 0, 1)
+    assert {{2, 0}, :sweep, _} = Graph.pick(graph, 1, 0, 2)
+  end
+
+  test "heading back toward the exit, no battle is skipped" do
+    nodes = [{{0, 0}, :clear}] ++ for(x <- 1..4, do: {{x, 0}, :encounter}) ++ [{{-1, 0}, :respite}]
+    {graph, _} = Graph.observe(Graph.new(), nodes)
+    graph = Graph.visit(graph, {5, 0})
+    assert {{4, 0}, :sweep, _} = Graph.pick(graph, 1, 0, 3)
+  end
+
   test "heading back, a hop never jumps over an unvisited battle but may cross visited nodes" do
     nodes = [{{0, 0}, :clear}, {{0, 1}, :encounter}, {{0, 2}, :clear}, {{0, 3}, :encounter}, {{0, 4}, :clear}, {{4, 0}, :boss}]
     {graph, _} = Graph.observe(Graph.new(), nodes)
@@ -102,10 +140,10 @@ defmodule StarlightBot.Schemacraft.GraphTest do
     assert %{target: {9, 0}} = Graph.explain(graph, 3, 9, 2)
   end
 
-  test "sweeping toward a known exit inches through battles instead of hopping over them" do
+  test "sweeping away from a known exit hops over one battle to leave it for the way back" do
     nodes = [{{1, 0}, :encounter}, {{2, 0}, :elite}, {{-1, 0}, :respite}]
     {graph, _} = Graph.observe(Graph.new(), nodes)
-    assert {{1, 0}, :sweep, _} = Graph.pick(graph, 1, 0, 2)
+    assert {{2, 0}, :sweep, _} = Graph.pick(graph, 1, 0, 2)
   end
 
   test "a target pursued three times with no progress is written off" do
