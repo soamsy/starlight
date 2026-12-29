@@ -82,4 +82,46 @@ defmodule StarlightBot.Schemacraft.GraphTest do
     {cell, _, _} = Graph.pick(graph, 1, 0, 1)
     assert cell == {1, 0}
   end
+
+  test "a cell refused twice is dead for the floor and survives unblock_all" do
+    {graph, _} = Graph.observe(Graph.new(), [{{-1, 0}, :respite}, {{1, 0}, :encounter}])
+    graph = Graph.block(graph, {-1, 0})
+    refute MapSet.member?(graph.dead, {-1, 0})
+    graph = graph |> Graph.unblock_all() |> Graph.block({-1, 0}) |> Graph.unblock_all()
+    assert MapSet.member?(graph.dead, {-1, 0})
+    assert Graph.kind_cells(graph, :respite) == []
+    assert {{1, 0}, :sweep, "exit not found yet" <> _} = Graph.pick(graph, 3, 0, 2)
+  end
+
+  test "with several exits the boss wins, then the nearest respite" do
+    {graph, _} = Graph.observe(Graph.new(), [{{-1, 0}, :respite}, {{6, 0}, :respite}, {{1, 0}, :encounter}])
+    assert %{target: {-1, 0}} = Graph.explain(graph, 3, 9, 2)
+    graph = Graph.kill(graph, {-1, 0})
+    assert %{target: {6, 0}} = Graph.explain(graph, 3, 9, 2)
+    {graph, _} = Graph.observe(graph, [{{9, 0}, :boss}])
+    assert %{target: {9, 0}} = Graph.explain(graph, 3, 9, 2)
+  end
+
+  test "sweeping toward a known exit inches through battles instead of hopping over them" do
+    nodes = [{{1, 0}, :encounter}, {{2, 0}, :elite}, {{-1, 0}, :respite}]
+    {graph, _} = Graph.observe(Graph.new(), nodes)
+    assert {{1, 0}, :sweep, _} = Graph.pick(graph, 1, 0, 2)
+  end
+
+  test "a target pursued three times with no progress is written off" do
+    {graph, _} = Graph.observe(Graph.new(), [{{-1, 0}, :respite}, {{3, 0}, :clear}])
+    {graph, nil} = Graph.guard(%{graph | dante: {3, 0}}, 3, 9)
+    {graph, nil} = Graph.guard(%{graph | dante: {2, 0}}, 3, 9)
+    {graph, nil} = Graph.guard(%{graph | dante: {3, 0}}, 3, 9)
+    {graph, {-1, 0}} = Graph.guard(%{graph | dante: {2, 0}}, 3, 9)
+    assert MapSet.member?(graph.dead, {-1, 0})
+  end
+
+  test "progress or a newly revealed node resets the stuck count" do
+    {graph, _} = Graph.observe(Graph.new(), [{{-4, 0}, :respite}])
+    {graph, nil} = Graph.guard(%{graph | dante: {3, 0}}, 3, 9)
+    {graph, nil} = Graph.guard(%{graph | dante: {2, 0}}, 3, 9)
+    {graph, nil} = Graph.guard(%{graph | dante: {1, 0}}, 3, 9)
+    {_graph, nil} = Graph.guard(%{graph | dante: {0, 0}}, 3, 9)
+  end
 end

@@ -118,6 +118,9 @@ defmodule StarlightBot.Schemacraft.Board do
       {:wiped, conflicts} -> Memory.event(ctx, :error, "map memory contradicted what is on screen (#{inspect(conflicts)}), wiped and rebuilt from this view")
     end
 
+    {graph, stuck} = Graph.guard(graph, mem.floor, mem.rolls_used)
+    if stuck, do: Memory.event(ctx, :error, "kept heading for #{inspect(stuck)} without getting anywhere, writing it off")
+
     Memory.update(ctx, fn state -> %{state | graph: graph, roll: roll} end)
     log_survey(ctx, graph, roll, mem)
 

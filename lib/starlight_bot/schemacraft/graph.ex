@@ -2,8 +2,10 @@ defmodule StarlightBot.Schemacraft.Graph do
   @pitch 250
   @battle_kinds [:encounter, :elite]
   @sweep_rolls %{1 => :all, 2 => :all, 3 => 5, 4 => 3, 5 => 3}
+  @dead_refusals 2
+  @stuck_limit 3
 
-  def new, do: %{nodes: %{}, dante: {0, 0}, blocked: MapSet.new(), wipes: 0}
+  def new, do: %{nodes: %{}, dante: {0, 0}, blocked: MapSet.new(), dead: MapSet.new(), refusals: %{}, streak: nil, wipes: 0}
 
   def pitch, do: @pitch
 
@@ -49,13 +51,42 @@ defmodule StarlightBot.Schemacraft.Graph do
 
   def visit(graph, cell), do: %{graph | nodes: Map.put(graph.nodes, cell, :clear), dante: cell}
 
-  def block(graph, cell), do: %{graph | blocked: MapSet.put(graph.blocked, cell)}
+  def block(graph, cell) do
+    count = Map.get(graph.refusals, cell, 0) + 1
+    graph = %{graph | blocked: MapSet.put(graph.blocked, cell), refusals: Map.put(graph.refusals, cell, count)}
+    if count >= @dead_refusals, do: kill(graph, cell), else: graph
+  end
+
+  def kill(graph, cell), do: %{graph | dead: MapSet.put(graph.dead, cell)}
+
+  def guard(graph, floor, rolls_used) do
+    target = current_target(graph, floor, rolls_used)
+    size = map_size(graph.nodes)
+    distance = target && distance(graph.dante, target)
+
+    streak =
+      case graph.streak do
+        {^target, best, count, ^size} when not is_nil(target) and distance >= best -> {target, best, count + 1, size}
+        _ when not is_nil(target) -> {target, distance, 1, size}
+        _ -> nil
+      end
+
+    case streak do
+      {target, _best, count, _size} when count >= @stuck_limit -> {%{kill(graph, target) | streak: nil}, target}
+      _ -> {%{graph | streak: streak}, nil}
+    end
+  end
+
+  defp current_target(graph, floor, rolls_used) do
+    {target, _reason, _leg} = target(mode(floor, rolls_used), kind_cells(graph, @battle_kinds), kind_cells(graph, :respite), kind_cells(graph, :boss), graph)
+    target
+  end
 
   def unblock_all(graph), do: %{graph | blocked: MapSet.new()}
 
   def kind_cells(graph, kinds) do
     kinds = List.wrap(kinds)
-    for {cell, kind} <- graph.nodes, kind in kinds, do: cell
+    for {cell, kind} <- graph.nodes, kind in kinds, not MapSet.member?(graph.dead, cell), do: cell
   end
 
   def mode(floor, rolls_used) do
@@ -78,8 +109,8 @@ defmodule StarlightBot.Schemacraft.Graph do
     choice =
       case {target, leg} do
         {nil, _leg} -> land_on_battle(reachable, graph, fn _cell -> true end) || explore(reachable, graph)
-        {cell, {:inbound, exit}} -> land_on_battle(reachable, graph, &(distance(&1, exit) <= distance(graph.dante, exit))) || approach(reachable, cell, graph)
-        {cell, _leg} -> approach(reachable, cell, graph)
+        {cell, {:inbound, exit}} -> land_on_battle(reachable, graph, &(distance(&1, exit) <= distance(graph.dante, exit))) || approach(reachable, cell, graph, mode)
+        {cell, _leg} -> approach(reachable, cell, graph, mode)
       end
 
     case choice do
@@ -118,6 +149,7 @@ defmodule StarlightBot.Schemacraft.Graph do
       dante: graph.dante,
       nodes: Enum.sort(for {cell, kind} <- graph.nodes, do: {cell, kind}),
       blocked: Enum.sort(MapSet.to_list(graph.blocked)),
+      dead: Enum.sort(MapSet.to_list(graph.dead)),
       unvisited_battles: Enum.sort(battles),
       exits: %{respite: Enum.sort(respite), boss: Enum.sort(boss)},
       target: target,
@@ -140,22 +172,24 @@ defmodule StarlightBot.Schemacraft.Graph do
     graph.nodes
     |> Enum.filter(fn {cell, _kind} ->
       d = distance(graph.dante, cell)
-      d >= 1 and (roll == nil or d <= roll) and not MapSet.member?(graph.blocked, cell)
+      d >= 1 and (roll == nil or d <= roll) and not MapSet.member?(graph.blocked, cell) and not MapSet.member?(graph.dead, cell)
     end)
     |> Map.new()
   end
 
   defp target(mode, battles, respite, boss, graph) do
-    case {respite ++ boss, mode} do
-      {[], _mode} -> {nil, "exit not found yet", :explore}
-      {[exit | _], :hustle} -> {exit, exit_reason(respite), :direct}
-      {[exit | _], :sweep} when battles == [] -> {exit, exit_reason(respite), :direct}
-      {[exit | _], :sweep} -> sweep_target(graph, battles, exit)
+    case {exit_cell(respite, boss, graph), mode} do
+      {nil, _mode} -> {nil, "exit not found yet", :explore}
+      {exit, :hustle} -> {exit, exit_reason(exit, boss), :direct}
+      {exit, :sweep} when battles == [] -> {exit, exit_reason(exit, boss), :direct}
+      {exit, :sweep} -> sweep_target(graph, battles, exit)
     end
   end
 
-  defp exit_reason([]), do: "heading to boss"
-  defp exit_reason(_respite), do: "heading to respite"
+  defp exit_cell([], [], _graph), do: nil
+  defp exit_cell(respite, boss, graph), do: Enum.min_by(boss ++ respite, &{if(&1 in boss, do: 0, else: 1), distance(graph.dante, &1), &1})
+
+  defp exit_reason(exit, boss), do: if(exit in boss, do: "heading to boss", else: "heading to respite")
 
   defp sweep_target(graph, battles, exit) do
     here = distance(graph.dante, exit)
@@ -195,8 +229,9 @@ defmodule StarlightBot.Schemacraft.Graph do
 
   defp nearest(from, cells), do: Enum.min_by(cells, &distance(from, &1), fn -> nil end)
 
-  defp approach(reachable, target, graph) do
+  defp approach(reachable, target, graph, mode) do
     reachable
+    |> without_skips(graph, mode)
     |> Enum.min_by(
       fn {cell, kind} -> {distance(cell, target), kind_penalty(kind), distance(graph.dante, cell)} end,
       fn -> nil end
@@ -206,6 +241,17 @@ defmodule StarlightBot.Schemacraft.Graph do
       {cell, _kind} -> cell
     end
   end
+
+  defp without_skips(reachable, graph, :sweep) do
+    unvisited = kind_cells(graph, @battle_kinds)
+
+    case Enum.reject(reachable, fn {cell, _kind} -> skips_battle?(graph.dante, cell, unvisited) end) do
+      [] -> Map.to_list(reachable)
+      inching -> inching
+    end
+  end
+
+  defp without_skips(reachable, _graph, _mode), do: Map.to_list(reachable)
 
   defp explore(reachable, graph) do
     reachable
