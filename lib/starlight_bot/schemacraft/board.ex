@@ -315,7 +315,7 @@ defmodule StarlightBot.Schemacraft.Board do
   defp find_equipped(scan_region, anonymous?) do
     frame = IO.frame()
     unequipped = IO.rects(frame, :sc_respite_uptie_selection_unequipped)
-    results = IO.scan_profiles(frame, scan_region, min_confidence: 0.85, scale: 113, mask_bottom: 20)
+    results = IO.scan_profiles(frame, scan_region, min_confidence: 0.83, scale: 114, mask_bottom: 20)
     {frame, equipped_sinners(results, unequipped, anonymous?)}
   end
 
