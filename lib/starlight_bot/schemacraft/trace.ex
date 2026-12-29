@@ -12,8 +12,8 @@ defmodule StarlightBot.Schemacraft.Trace do
 
   def path(ctx) do
     mem = Memory.get(ctx)
-    run = Map.get(mem, :runs_done, 0) + 1
-    Path.join([Data.schemacraft_traces_dir(), Map.get(mem, :trace_id, "untraced"), "run#{run}_floor#{mem.floor}.jsonl"])
+    run = mem.runs_done + 1
+    Path.join([Data.schemacraft_traces_dir(), mem.trace_id, "run#{run}_floor#{mem.floor}.jsonl"])
   end
 
   defp record(ctx, type, fields) do
@@ -50,11 +50,7 @@ defmodule StarlightBot.Schemacraft.Trace do
       Enum.map_join(Enum.min(xs)..Enum.max(xs), " ", fn x ->
         cell = {x, y}
 
-        glyph =
-          cond do
-            cell == dante -> "@"
-            true -> Map.get(@glyphs, kinds[cell], " ")
-          end
+        glyph = if cell == dante, do: "@", else: Map.get(@glyphs, kinds[cell], " ")
 
         mark =
           cond do

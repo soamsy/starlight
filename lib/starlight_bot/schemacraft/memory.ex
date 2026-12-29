@@ -12,9 +12,10 @@ defmodule StarlightBot.Schemacraft.Memory do
       trace_id: Calendar.strftime(DateTime.utc_now(), "%Y-%m-%d_%H-%M-%S"),
       floor: 1,
       sinners: [],
-      sinners_scanned?: false,
       slivers: %{},
       universal_slivers: 0,
+      universal_uses: 0,
+      exchange_uses: 0,
       graph: Graph.new(),
       rolls_used: 0,
       roll: nil,
@@ -36,8 +37,7 @@ defmodule StarlightBot.Schemacraft.Memory do
 
   def finish_run(ctx) do
     update(ctx, fn state ->
-      total = Map.get(state, :runs_total, 1)
-      %{initial(total) | runs_done: Map.get(state, :runs_done, 0) + 1, trace_id: Map.get(state, :trace_id, initial().trace_id), stage: "starting next run"}
+      %{initial(state.runs_total) | runs_done: state.runs_done + 1, trace_id: state.trace_id, stage: "starting next run"}
     end)
   end
 
@@ -59,10 +59,14 @@ defmodule StarlightBot.Schemacraft.Memory do
 
   def put_graph(ctx, graph), do: put(ctx, :graph, graph)
 
+  def entry_from_result(%{profile: profile, kind: kind}) do
+    %{sinner: profile.sinner, profile_id: profile.id, name: profile.name_en || profile.name, uptie: if(kind == :uptie, do: 3, else: 1)}
+  end
+
   def set_sinners(ctx, sinners) do
     floor = max(current_floor(ctx), Scoring.min_floor_for_count(length(sinners)))
     sinners = decorate(sinners)
-    update(ctx, fn state -> %{state | sinners: sinners, sinners_scanned?: true, floor: floor} end)
+    update(ctx, fn state -> %{state | sinners: sinners, floor: floor} end)
   end
 
   def sync_team(ctx, scanned) do
@@ -116,7 +120,7 @@ defmodule StarlightBot.Schemacraft.Memory do
   end
 
   def add_universal_slivers(ctx, count) do
-    update(ctx, fn state -> %{state | universal_slivers: Map.get(state, :universal_slivers, 0) + count} end)
+    update(ctx, fn state -> %{state | universal_slivers: state.universal_slivers + count} end)
   end
 
   defp auto_uptie(slivers, sinners, sinner, ups) do

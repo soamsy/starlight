@@ -1,6 +1,6 @@
 defmodule StarlightBot.Schemacraft.Board do
   alias StarlightBot.Navigation.DSL
-  alias StarlightBot.Schemacraft.{Graph, IO, Memory, Screens, Tiers, Trace}
+  alias StarlightBot.Schemacraft.{Graph, IO, Memory, Tiers, Trace, Uptie}
 
   @node_hooks [
     {:sc_graph_node_clear, :clear},
@@ -15,13 +15,11 @@ defmodule StarlightBot.Schemacraft.Board do
   @roll_hooks for n <- 1..6, do: {n, :"sc_graph_roll_#{n}"}
   @roll_tries 8
   @dante_tries 8
-  @uptie_settle_ms 700
   @universal_use_limit 12
   @exchange_limit 5
   @event_scroll_limit 8
   @event_scroll_clicks 3
   @event_scroll_settle_ms 500
-  @uptie_find_tries 3
   @enter_wait_ms 2_500
   @respite_sinners ~w(yi_sang faust don_quixote ryoshu meursault hong_lu heathcliff ishmael rodion sinclair outis gregor)
 
@@ -184,9 +182,8 @@ defmodule StarlightBot.Schemacraft.Board do
   def respite(ctx) do
     Memory.stage(ctx, "respite")
     mem = Memory.get(ctx)
-    uses = Map.get(mem, :universal_uses, 0)
-
-    exchanges = Map.get(mem, :exchange_uses, 0)
+    uses = mem.universal_uses
+    exchanges = mem.exchange_uses
 
     cond do
       IO.visible?(:sc_respite_exchange_ego_slivers_available) and exchanges < @exchange_limit ->
@@ -209,10 +206,7 @@ defmodule StarlightBot.Schemacraft.Board do
     Memory.event(ctx, :info, "ego slivers available to exchange, opening the exchanger (use #{exchanges + 1})")
 
     with :ok <- IO.click(ctx, :sc_respite_exchange_ego_slivers) do
-      case IO.wait_screen_change(Screens.__nav_screens__(), :sc_respite, 10_000) do
-        {:ok, screen} -> Memory.event(ctx, :info, "respite: now on #{screen}")
-        :timeout -> {:error, :exchanger_never_appeared}
-      end
+      IO.leave_screen(ctx, :sc_respite, 10_000, "respite", :exchanger_never_appeared)
     end
   end
 
@@ -223,11 +217,7 @@ defmodule StarlightBot.Schemacraft.Board do
     with :ok <- IO.click(ctx, :sc_respite_exchanger_max_conversions),
          :ok <- IO.click(ctx, :sc_respite_exchanger_confirm) do
       IO.sleep(500)
-
-      case IO.wait_screen_change(Screens.__nav_screens__(), :sc_respite_exchanger, 10_000) do
-        {:ok, screen} -> Memory.event(ctx, :info, "exchanger: confirmed, now on #{screen}")
-        :timeout -> {:error, :exchanger_never_closed}
-      end
+      IO.leave_screen(ctx, :sc_respite_exchanger, 10_000, "exchanger", :exchanger_never_closed)
     end
   end
 
@@ -236,10 +226,7 @@ defmodule StarlightBot.Schemacraft.Board do
     Memory.event(ctx, :info, "universal sliver available, opening the allocation screen (use #{uses + 1})")
 
     with :ok <- IO.click(ctx, :sc_respite_use_universal_sliver) do
-      case IO.wait_screen_change(Screens.__nav_screens__(), :sc_respite, 10_000) do
-        {:ok, screen} -> Memory.event(ctx, :info, "respite: now on #{screen}")
-        :timeout -> {:error, :universal_sliver_screen_never_appeared}
-      end
+      IO.leave_screen(ctx, :sc_respite, 10_000, "respite", :universal_sliver_screen_never_appeared)
     end
   end
 
@@ -249,12 +236,7 @@ defmodule StarlightBot.Schemacraft.Board do
 
     with :ok <- IO.click(ctx, option),
          :ok <- IO.click(ctx, :sc_respite_confirm) do
-      case IO.wait_screen_change(Screens.__nav_screens__(), :sc_respite, 10_000) do
-        {:ok, screen} -> Memory.event(ctx, :info, "respite: now on #{screen}")
-        :timeout -> Memory.event(ctx, :info, "still on the respite screen after confirming")
-      end
-
-      :ok
+      IO.leave_screen(ctx, :sc_respite, 10_000, "respite")
     end
   end
 
@@ -276,32 +258,23 @@ defmodule StarlightBot.Schemacraft.Board do
     if scan_region == nil do
       {:error, :sc_respite_uptie_scan_area_missing}
     else
-      IO.sleep(@uptie_settle_ms)
-      {frame, equipped} = find_equipped(scan_region, @uptie_find_tries)
+      {frame, equipped} = IO.find_settled(fn -> find_equipped(scan_region) end)
 
-      Memory.sync_team(ctx, Enum.map(equipped, &team_entry/1))
+      Memory.sync_team(ctx, Enum.map(equipped, &Memory.entry_from_result(&1.result)))
       Memory.event(ctx, :info, "#{label}: #{length(equipped)} equipped identit(ies) on the team")
 
       candidates = uptie_candidates(ctx, frame, equipped)
       ranked = Enum.sort_by(candidates, fn c -> {Tiers.sort_key(tiers, c.result.profile.id), -c.result.score} end)
       spec = [safe_area: :sc_respite_uptie_safe_area, ready: :sc_respite_uptie_confirm_ready, confirm: :sc_respite_uptie_confirm]
-      uptie_pick(ctx, ranked, tiers, label, spec, {leave_hook, 12_000})
+      Uptie.pick(ctx, ranked, tiers, label, spec, {leave_hook, 12_000})
     end
   end
 
-  defp find_equipped(scan_region, tries) do
+  defp find_equipped(scan_region) do
     frame = IO.frame()
     unequipped = IO.rects(frame, :sc_respite_uptie_selection_unequipped)
     results = IO.scan_profiles(frame, scan_region, min_confidence: 0.85, scale: 113, mask_bottom: 20)
-
-    case equipped_sinners(results, unequipped) do
-      [] when tries > 1 ->
-        IO.sleep(@uptie_settle_ms)
-        find_equipped(scan_region, tries - 1)
-
-      equipped ->
-        {frame, equipped}
-    end
+    {frame, equipped_sinners(results, unequipped)}
   end
 
   defp equipped_sinners(results, unequipped) do
@@ -320,62 +293,13 @@ defmodule StarlightBot.Schemacraft.Board do
     |> Enum.max_by(& &1.score, fn -> nil end)
   end
 
-  def team_entry(%{sinner: sinner, result: result}) do
-    %{
-      sinner: sinner,
-      profile_id: result.profile.id,
-      name: result.profile.name_en || result.profile.name,
-      uptie: if(result.kind == :uptie, do: 3, else: 1)
-    }
-  end
-
   defp uptie_candidates(ctx, frame, equipped) do
     marks = for before <- 1..3, rect <- IO.rects(frame, :"sc_respite_uptie_#{before}_#{before + 1}"), do: {before, rect}
 
-    ready =
-      for entry <- equipped,
-          {before, rect} <- marks,
-          IO.inside?(IO.center(rect), entry.region) do
-        Memory.set_uptie(ctx, entry.sinner, before)
-        Memory.event(ctx, :info, "  #{entry.sinner} can uptie from #{before} to #{before + 1}")
-        Map.put(entry, :before, before)
-      end
+    pairs =
+      for entry <- equipped, {before, rect} <- marks, IO.inside?(IO.center(rect), entry.region), do: {entry, before}
 
-    if ready == [] do
-      Memory.event(ctx, :info, "no uptie markers matched, falling back to every equipped identity")
-      Enum.map(equipped, &Map.put(&1, :before, nil))
-    else
-      ready
-    end
-  end
-
-  def uptie_pick(_ctx, [], _tiers, _label, _spec, _leave), do: {:error, :no_equipped_identity_found_for_uptie}
-
-  def uptie_pick(ctx, [best | rest], tiers, label, spec, {leave_hook, leave_ms}) do
-    Memory.event(ctx, :info, "#{label}: #{length(rest) + 1} candidate(s), best #{best.result.profile.name_en || best.result.profile.name} (#{Tiers.name(tiers, best.result.profile.id)})")
-    Process.put(:sc_uptie_choice, best)
-    IO.click_rect(ctx, best.result.rect)
-
-    fallbacks =
-      Enum.map(rest, fn candidate ->
-        fn ->
-          Process.put(:sc_uptie_choice, candidate)
-          IO.click_rect(ctx, candidate.result.rect)
-        end
-      end)
-
-    with :ok <- IO.confirm_loop(ctx, label, spec, fallbacks) do
-      record_uptie(ctx, Process.get(:sc_uptie_choice), label)
-      IO.wait_gone(leave_hook, leave_ms)
-      :ok
-    end
-  end
-
-  defp record_uptie(ctx, %{sinner: sinner, before: nil}, _label), do: Memory.bump_uptie(ctx, sinner)
-
-  defp record_uptie(ctx, %{sinner: sinner, before: before}, label) do
-    Memory.set_uptie(ctx, sinner, before + 1)
-    Memory.event(ctx, :ok, "#{label}: #{sinner} is now uptie #{before + 1}")
+    Uptie.candidates(ctx, pairs, equipped, "equipped identity")
   end
 
   def event(ctx) do

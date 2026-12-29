@@ -3,6 +3,7 @@ defmodule StarlightBot.Schemacraft.IO do
   alias StarlightBot.Ctx
   alias StarlightBot.Input.Mouse
   alias StarlightBot.Navigation.{DSL, Runner}
+  alias StarlightBot.Schemacraft.Screens
   alias StarlightBot.SinnerProfiles
   alias StarlightBot.Vision.{Capture, HdProfileScan, HookRegistry, Matcher}
 
@@ -11,6 +12,8 @@ defmodule StarlightBot.Schemacraft.IO do
   @confirm_clicks 3
   @ready_wait_ms 1_500
   @gone_wait_ms 6_000
+  @find_tries 3
+  @find_settle_ms 700
 
   def frame do
     case Capture.grab_frame() do
@@ -71,6 +74,35 @@ defmodule StarlightBot.Schemacraft.IO do
           Process.sleep(@screen_poll_ms)
           poll_screen_change(screens, from, deadline)
         end
+    end
+  end
+
+  def leave_screen(ctx, from, ms, label, timeout_error \\ nil) do
+    case wait_screen_change(Screens.__nav_screens__(), from, ms) do
+      {:ok, screen} ->
+        Ctx.log(ctx, :info, "#{label}: now on #{screen}", tag: :decision)
+
+      :timeout when timeout_error == nil ->
+        Ctx.log(ctx, :info, "#{label}: still on #{from} after #{div(ms, 1000)}s", tag: :decision)
+
+      :timeout ->
+        {:error, timeout_error}
+    end
+  end
+
+  def find_settled(fun) do
+    sleep(@find_settle_ms)
+    find_retrying(fun, @find_tries)
+  end
+
+  defp find_retrying(fun, tries) do
+    {_frame, found} = result = fun.()
+
+    if found == [] and tries > 1 do
+      sleep(@find_settle_ms)
+      find_retrying(fun, tries - 1)
+    else
+      result
     end
   end
 
@@ -160,6 +192,10 @@ defmodule StarlightBot.Schemacraft.IO do
   end
 
   def confirm_loop(ctx, label, spec, picks) do
+    with {:ok, _used} <- confirm_pick(ctx, label, spec, picks), do: :ok
+  end
+
+  def confirm_pick(ctx, label, spec, picks) do
     safe = Keyword.get(spec, :safe_area)
     ready = Keyword.fetch!(spec, :ready)
     confirm = Keyword.fetch!(spec, :confirm)
@@ -172,7 +208,7 @@ defmodule StarlightBot.Schemacraft.IO do
     cond do
       wait(ready, @ready_wait_ms) ->
         Ctx.log(ctx, :info, "#{label}: confirm ready (round #{round}), confirming")
-        press_confirm(ctx, label, ready, confirm, @confirm_clicks)
+        with :ok <- press_confirm(ctx, label, ready, confirm, @confirm_clicks), do: {:ok, round - 1}
 
       picks == [] ->
         {:error, {:confirm_never_ready, label}}

@@ -259,8 +259,8 @@ defmodule StarlightBot.Schemacraft.Runner do
   def handle(:sc_final_battle_results, ctx) do
     Memory.stage(ctx, "run complete")
     mem = Memory.get(ctx)
-    done = Map.get(mem, :runs_done, 0)
-    total = Map.get(mem, :runs_total, 1)
+    done = mem.runs_done
+    total = mem.runs_total
     Memory.event(ctx, :ok, "final battle results reached (run #{done + 1} of #{total})")
 
     with :ok <- IO.click(ctx, :sc_final_battle_results),

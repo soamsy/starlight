@@ -69,7 +69,7 @@ defmodule StarlightBotWeb.Components.SchemacraftPanel do
       <div :if={@sc} class="grid grid-cols-2 gap-3 xl:grid-cols-3">
         <div class="flex flex-col gap-1">
           <div class="flex flex-wrap gap-1">
-            <span class="badge badge-accent font-mono">Run {Map.get(@sc, :runs_done, 0) + 1}/{Map.get(@sc, :runs_total, 1)}</span>
+            <span class="badge badge-accent font-mono">Run {@sc.runs_done + 1}/{@sc.runs_total}</span>
             <span class="badge badge-primary font-mono">Schema {@sc.floor}</span>
             <span class="badge badge-ghost font-mono">Roll {@sc.roll || "-"}</span>
             <span class="badge badge-ghost font-mono">Rolls used {@sc.rolls_used}</span>

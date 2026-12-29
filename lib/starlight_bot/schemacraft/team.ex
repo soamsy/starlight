@@ -111,12 +111,7 @@ defmodule StarlightBot.Schemacraft.Team do
   defp roster_entry(ctx, sinner, candidates, occupied?) do
     case candidates do
       [best | _] when best.score >= best.confidence ->
-        %{
-          sinner: best.profile.sinner,
-          profile_id: best.profile.id,
-          name: best.profile.name_en || best.profile.name,
-          uptie: if(best.kind == :uptie, do: 3, else: 1)
-        }
+        Memory.entry_from_result(best)
 
       [best | _] when occupied? ->
         if best.score >= @near_miss_score do
