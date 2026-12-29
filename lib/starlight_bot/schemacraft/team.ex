@@ -10,10 +10,12 @@ defmodule StarlightBot.Schemacraft.Team do
   @roster_scans 3
   @roster_scan_gap_ms 300
   @near_miss_score 0.6
+  @settle_ms 700
 
   def handle(ctx) do
     Memory.stage(ctx, "team select")
     mem = Memory.get(ctx)
+    IO.sleep(@settle_ms)
     on_team = on_team_count(IO.frame())
 
     reason =
