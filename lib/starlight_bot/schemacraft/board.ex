@@ -1,5 +1,6 @@
 defmodule StarlightBot.Schemacraft.Board do
   alias StarlightBot.Navigation.DSL
+  alias StarlightBot.SinnerProfiles
   alias StarlightBot.Schemacraft.{Graph, IO, Memory, Tiers, Trace, Uptie}
 
   @node_hooks [
@@ -291,37 +292,46 @@ defmodule StarlightBot.Schemacraft.Board do
     Memory.stage(ctx, label)
     tiers = Tiers.load()
     scan_region = IO.region(:sc_respite_uptie_scan_area)
+    anonymous? = leave_hook == :sc_respite_universal_slivers
 
     if scan_region == nil do
       {:error, :sc_respite_uptie_scan_area_missing}
     else
-      {frame, equipped} = IO.find_settled(fn -> find_equipped(scan_region) end)
+      {frame, equipped} = IO.find_settled(fn -> find_equipped(scan_region, anonymous?) end)
 
       Memory.sync_team(ctx, Enum.map(equipped, &Memory.entry_from_result(&1.result)))
       Memory.event(ctx, :info, "#{label}: #{length(equipped)} equipped identit(ies) on the team")
 
       candidates = uptie_candidates(ctx, frame, equipped)
-      ranked = Enum.sort_by(candidates, fn c -> {Tiers.sort_key(tiers, c.result.profile.id), -c.result.score} end)
+      ranked = Enum.sort_by(candidates, &rank_key(&1, tiers))
       spec = [safe_area: :sc_respite_uptie_safe_area, ready: :sc_respite_uptie_confirm_ready, confirm: :sc_respite_uptie_confirm]
       Uptie.pick(ctx, ranked, tiers, label, spec, {leave_hook, 12_000}, consumes_slivers: leave_hook == :sc_respite_universal_slivers)
     end
   end
 
-  defp find_equipped(scan_region) do
+  defp rank_key(%{result: %{profile: %{id: nil}}} = candidate, _tiers), do: {1, {0, 0}, -(candidate.before || 0)}
+  defp rank_key(candidate, tiers), do: {0, Tiers.sort_key(tiers, candidate.result.profile.id), -candidate.result.score}
+
+  defp find_equipped(scan_region, anonymous?) do
     frame = IO.frame()
     unequipped = IO.rects(frame, :sc_respite_uptie_selection_unequipped)
     results = IO.scan_profiles(frame, scan_region, min_confidence: 0.85, scale: 113, mask_bottom: 20)
-    {frame, equipped_sinners(results, unequipped)}
+    {frame, equipped_sinners(results, unequipped, anonymous?)}
   end
 
-  defp equipped_sinners(results, unequipped) do
+  defp equipped_sinners(results, unequipped, anonymous?) do
     for sinner <- @respite_sinners,
         region = IO.region(:"sc_respite_uptie_#{String.replace(sinner, "_", "")}"),
         region != nil,
         not Enum.any?(unequipped, &IO.inside?(IO.center(&1), region)),
-        best = best_in_region(results, sinner, region) do
+        best = best_in_region(results, sinner, region) || (anonymous? && anonymous_result(sinner, region)) do
       %{sinner: sinner, region: region, result: best}
     end
+  end
+
+  defp anonymous_result(sinner, region) do
+    profile = %{id: nil, sinner: sinner, name: nil, name_en: "#{SinnerProfiles.label(sinner)} (unidentified)"}
+    %{profile: profile, kind: :base, rect: region, score: 0.0}
   end
 
   defp best_in_region(results, sinner, region) do
