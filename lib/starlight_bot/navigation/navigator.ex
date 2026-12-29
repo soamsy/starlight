@@ -208,7 +208,7 @@ defmodule StarlightBot.Navigation.Navigator do
         pause_flag: pause_flag,
         run_clock: RunClock.start(now_ms()),
         run_splits: [],
-        run_times_kind: nil,
+        run_times_kind: :schemacraft,
         run_started_at: DateTime.utc_now()
     }
 
@@ -711,6 +711,10 @@ defmodule StarlightBot.Navigation.Navigator do
 
   defp track_split(%{run_kind: :luxcavation, run_clock: %RunClock{} = clock} = state, %{lux_kind: kind}) do
     %{state | run_splits: RunSplits.track(state.run_splits, 1, kind, RunClock.elapsed_ms(clock, now_ms()))}
+  end
+
+  defp track_split(%{run_kind: :schemacraft, run_clock: %RunClock{} = clock} = state, %{sc: %{runs_done: done, floor: floor}}) do
+    %{state | run_splits: RunSplits.track(state.run_splits, done + 1, floor, RunClock.elapsed_ms(clock, now_ms()))}
   end
 
   defp track_split(state, _snapshot), do: state

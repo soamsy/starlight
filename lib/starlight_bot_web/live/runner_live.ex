@@ -577,6 +577,7 @@ defmodule StarlightBotWeb.Live.RunnerLive do
   defp run_label(_kind, run), do: "Run #{run}"
 
   defp group_label(:luxcavation), do: "Luxcavation"
+  defp group_label(:schemacraft), do: "Schemacraft"
   defp group_label(_kind), do: "Mirror dungeon"
 
   defp floor_label(:exp), do: "EXP"

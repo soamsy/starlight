@@ -9,8 +9,6 @@ defmodule StarlightBot.Schemacraft.Memory do
     %{
       runs_total: runs_total,
       runs_done: 0,
-      started_at: System.system_time(:millisecond),
-      run_times: [],
       trace_id: Calendar.strftime(DateTime.utc_now(), "%Y-%m-%d_%H-%M-%S"),
       floor: 1,
       sinners: [],
@@ -40,24 +38,8 @@ defmodule StarlightBot.Schemacraft.Memory do
 
   def finish_run(ctx) do
     update(ctx, fn state ->
-      %{initial(state.runs_total) | runs_done: state.runs_done + 1, trace_id: state.trace_id, run_times: state.run_times, stage: "starting next run"}
+      %{initial(state.runs_total) | runs_done: state.runs_done + 1, trace_id: state.trace_id, stage: "starting next run"}
     end)
-  end
-
-  def record_run_time(ctx) do
-    elapsed = elapsed_ms(get(ctx))
-    update(ctx, fn state -> %{state | run_times: state.run_times ++ [elapsed]} end)
-    event(ctx, :ok, "run #{get(ctx).runs_done + 1} took #{format_duration(elapsed)}")
-    elapsed
-  end
-
-  def elapsed_ms(%{started_at: started_at}), do: System.system_time(:millisecond) - started_at
-
-  def format_duration(ms) do
-    seconds = div(ms, 1000)
-    {hours, minutes, secs} = {div(seconds, 3600), div(rem(seconds, 3600), 60), rem(seconds, 60)}
-    pad = &String.pad_leading(Integer.to_string(&1), 2, "0")
-    if hours > 0, do: "#{hours}:#{pad.(minutes)}:#{pad.(secs)}", else: "#{minutes}:#{pad.(secs)}"
   end
 
   def get(ctx), do: RunMemory.get(ctx, @key, initial())

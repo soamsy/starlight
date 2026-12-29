@@ -37,4 +37,11 @@ defmodule StarlightBot.Navigation.RunArchiveTest do
     assert groups |> hd() |> Map.fetch!(:runs) |> Enum.map(& &1.run) == [1, 2, 3]
     assert RunArchive.total_ms(groups) == 730
   end
+
+  test "schemacraft sessions are numbered and subtotaled like mirror dungeon" do
+    groups = RunArchive.groups([entry(:schemacraft, 2, [run(1, 100), run(2, 200)]), entry(:schemacraft, 1, [run(1, 300)])])
+
+    assert [%{kind: :schemacraft, ms: 600, runs: runs}] = groups
+    assert Enum.map(runs, & &1.run) == [1, 2, 3]
+  end
 end

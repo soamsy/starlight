@@ -34,6 +34,6 @@ defmodule StarlightBot.Navigation.RunArchive do
 
   def total_ms(groups), do: groups |> Enum.map(& &1.ms) |> Enum.sum()
 
-  defp number_runs(runs, :mirror_dungeon), do: runs |> Enum.with_index(1) |> Enum.map(fn {run, index} -> %{run | run: index} end)
+  defp number_runs(runs, kind) when kind in [:mirror_dungeon, :schemacraft], do: runs |> Enum.with_index(1) |> Enum.map(fn {run, index} -> %{run | run: index} end)
   defp number_runs(runs, _kind), do: runs
 end

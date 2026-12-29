@@ -47,23 +47,6 @@ defmodule StarlightBot.Schemacraft.MemoryTest do
     assert mem.floor == 1
   end
 
-  describe "run times" do
-    test "a finished run's time is kept through the next run", %{ctx: ctx} do
-      elapsed = Memory.record_run_time(ctx)
-      Memory.finish_run(ctx)
-      assert Memory.get(ctx).run_times == [elapsed]
-      assert Memory.get(ctx).runs_done == 1
-      Memory.record_run_time(ctx)
-      assert [^elapsed, _second] = Memory.get(ctx).run_times
-    end
-
-    test "durations format as m:ss or h:mm:ss" do
-      assert Memory.format_duration(5_000) == "0:05"
-      assert Memory.format_duration(754_000) == "12:34"
-      assert Memory.format_duration(3_725_000) == "1:02:05"
-    end
-  end
-
   describe "clear_slivers" do
     test "zeroes only that sinner's slivers", %{ctx: ctx} do
       Memory.add_slivers(ctx, "faust", 2)

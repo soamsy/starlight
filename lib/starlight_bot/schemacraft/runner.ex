@@ -274,9 +274,6 @@ defmodule StarlightBot.Schemacraft.Runner do
 
     with :ok <- IO.click(ctx, :sc_final_battle_results),
          true <- IO.wait(:sc_door, @exit_door_wait_ms) || {:error, :door_never_appeared_after_results} do
-      elapsed = Memory.record_run_time(ctx)
-      Trace.note(ctx, "run_time", %{seconds: div(elapsed, 1000)})
-
       if done + 1 < total do
         Memory.finish_run(ctx)
         Memory.event(ctx, :info, "run #{done + 1} of #{total} complete, entering the next one")
