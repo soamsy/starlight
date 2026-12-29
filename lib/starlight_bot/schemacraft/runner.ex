@@ -13,6 +13,7 @@ defmodule StarlightBot.Schemacraft.Runner do
   @stuck_limit 40
   @retry_leave_ms 4_000
   @failure_recheck_ms 8_000
+  @failure_retries 5
   @failure_recheck_poll_ms 500
   @battle_poll_ms 2_000
   @exit_door_wait_ms 30_000
@@ -24,7 +25,7 @@ defmodule StarlightBot.Schemacraft.Runner do
   def run(run_count, ctx) do
     if RunMemory.get(ctx, :sc, nil) == nil, do: Memory.start(ctx, run_count), else: RunMemory.put(ctx, :context, :schemacraft)
     Memory.event(ctx, :info, "schemacraft runner started on floor #{Memory.current_floor(ctx)}")
-    __MODULE__.loop(ctx, %{last: nil, repeats: 0})
+    __MODULE__.loop(ctx, %{last: nil, repeats: 0, failures: 0})
   end
 
   def loop(ctx, state) do
@@ -119,7 +120,7 @@ defmodule StarlightBot.Schemacraft.Runner do
   defp dispatch(ctx, screen, state) do
     case safely(ctx, screen) do
       :ok ->
-        {:continue, state}
+        {:continue, %{state | failures: 0}}
 
       :done ->
         Memory.event(ctx, :ok, "schemacraft run finished")
@@ -130,12 +131,21 @@ defmodule StarlightBot.Schemacraft.Runner do
 
         if screen_changed?(ctx, screen, @failure_recheck_ms) do
           Memory.event(ctx, :info, "#{screen} is no longer showing, relocalizing instead of pausing")
-          {:continue, %{state | repeats: 0}}
+          {:continue, %{state | repeats: 0, failures: 0}}
         else
-          IO.pause_for_user(ctx, "#{screen} failed with #{inspect(reason)}")
-          {:continue, %{state | repeats: 0}}
+          retry_or_pause(ctx, screen, reason, state)
         end
     end
+  end
+
+  defp retry_or_pause(ctx, screen, _reason, %{failures: failures} = state) when failures < @failure_retries do
+    Memory.event(ctx, :info, "#{screen} still showing after the failure, retrying the handler (#{failures + 1}/#{@failure_retries})")
+    {:continue, %{state | repeats: 0, failures: failures + 1}}
+  end
+
+  defp retry_or_pause(ctx, screen, reason, state) do
+    IO.pause_for_user(ctx, "#{screen} failed with #{inspect(reason)}")
+    {:continue, %{state | repeats: 0, failures: 0}}
   end
 
   defp screen_changed?(ctx, screen, window_ms) do
