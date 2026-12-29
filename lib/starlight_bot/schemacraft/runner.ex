@@ -199,7 +199,7 @@ defmodule StarlightBot.Schemacraft.Runner do
   def handle(:sc_starting_team, ctx) do
     Memory.stage(ctx, "starting team")
 
-    with :ok <- ensure_ego(ctx),
+    with :ok <- ensure_team(ctx),
          :ok <- IO.click(ctx, :sc_starting_team_commence_craft) do
       Memory.event(ctx, :info, "commencing craft")
       if IO.wait_gone(:sc_starting_team, 30_000), do: :ok, else: {:error, :commence_craft_did_not_leave_starting_team}
@@ -300,6 +300,7 @@ defmodule StarlightBot.Schemacraft.Runner do
     Memory.unlock_floor_bump(ctx)
     Memory.update(ctx, fn state -> %{state | next_battle: :normal} end)
     Memory.event(ctx, :info, "battle started (floor #{Memory.current_floor(ctx)}), waiting for it to finish")
+    IO.premove(ctx, :battle_safe_click_spot)
     started = System.monotonic_time(:millisecond)
     wait_battle(ctx, started)
   end
@@ -369,40 +370,38 @@ defmodule StarlightBot.Schemacraft.Runner do
     end
   end
 
-  defp ensure_ego(ctx) do
-    if IO.visible?(:sc_starting_team_no_ego_chosen) do
-      Memory.event(ctx, :info, "no ego chosen, reshuffling the team until the ego reshuffle shows up")
+  @team_tries 20
+  @settle_ms 500
 
-      with :ok <- reshuffle(ctx, :sc_starting_team_reshuffle_team, :sc_starting_team_reshuffle_ego, 8) do
-        reshuffle_ego(ctx, 8)
-      end
-    else
-      :ok
+  defp ensure_team(ctx), do: ensure_team(ctx, @team_tries)
+
+  defp ensure_team(_ctx, 0), do: {:error, :team_never_became_ready}
+
+  defp ensure_team(ctx, tries) do
+    ego_button? = IO.visible?(:sc_starting_team_reshuffle_ego)
+    no_ego? = IO.visible?(:sc_starting_team_no_ego_chosen)
+
+    cond do
+      ego_button? and not no_ego? ->
+        Process.sleep(@settle_ms)
+        if team_ready?(), do: :ok, else: ensure_team(ctx, tries - 1)
+
+      ego_button? ->
+        with :ok <- IO.click(ctx, :sc_starting_team_reshuffle_ego) do
+          IO.wait_gone(:sc_starting_team_no_ego_chosen, 1_500)
+          ensure_team(ctx, tries - 1)
+        end
+
+      true ->
+        with :ok <- IO.click(ctx, :sc_starting_team_reshuffle_team) do
+          if IO.wait(:sc_starting_team_reshuffle_ego, 1_500), do: Process.sleep(@settle_ms)
+          ensure_team(ctx, tries - 1)
+        end
     end
   end
 
-  defp reshuffle(_ctx, press, _until, 0), do: {:error, {:never_appeared_after_pressing, press}}
-
-  defp reshuffle(ctx, press, until, tries) do
-    if IO.visible?(until) do
-      :ok
-    else
-      IO.click(ctx, press)
-      IO.wait(until, 1_500)
-      reshuffle(ctx, press, until, tries - 1)
-    end
-  end
-
-  defp reshuffle_ego(_ctx, 0), do: {:error, :ego_reshuffle_never_produced_an_ego}
-
-  defp reshuffle_ego(ctx, tries) do
-    if IO.visible?(:sc_starting_team_no_ego_chosen) do
-      IO.click(ctx, :sc_starting_team_reshuffle_ego)
-      IO.wait_gone(:sc_starting_team_no_ego_chosen, 1_500)
-      reshuffle_ego(ctx, tries - 1)
-    else
-      :ok
-    end
+  defp team_ready? do
+    IO.visible?(:sc_starting_team_reshuffle_ego) and not IO.visible?(:sc_starting_team_no_ego_chosen)
   end
 
 end

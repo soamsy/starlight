@@ -126,6 +126,15 @@ defmodule StarlightBot.Schemacraft.IO do
     end
   end
 
+  def premove(ctx, hook) do
+    hold_while_paused(ctx)
+
+    case Engine.act([DSL.premove(hook)], ctx) do
+      {:ok, _} -> :ok
+      {:error, _} = error -> error
+    end
+  end
+
   def click_rect(ctx, {x, y, w, h}), do: click_point(ctx, {x + w * (0.3 + :rand.uniform() * 0.4), y + h * (0.3 + :rand.uniform() * 0.4)})
 
   def click_point(ctx, point) do
