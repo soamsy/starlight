@@ -148,31 +148,65 @@ defmodule StarlightBot.Schemacraft.Rewards do
     Enum.each(cards, &Memory.event(ctx, :info, "  card #{&1.index}: #{describe_card(&1, tiers)}"))
 
     picks = Scoring.choose_cards(tiers, cards, mem.sinners, mem.floor, need.identity)
-    Enum.each(picks, &apply_pick(ctx, &1, tiers))
+
+    Enum.each(picks, fn pick ->
+      apply_pick(ctx, pick, tiers)
+      dismiss_replace_prompts(ctx)
+    end)
 
     picked_ego = Enum.take(ego_cards, need.ego)
-    Enum.each(picked_ego, &click_ego(ctx, &1, ego_labels))
+
+    Enum.each(picked_ego, fn card ->
+      click_ego(ctx, card, ego_labels)
+      dismiss_replace_prompts(ctx)
+    end)
 
     picked_ids = MapSet.new(picks, & &1.card.index)
 
     id_fallbacks =
       for card <- cards,
           not MapSet.member?(picked_ids, card.index),
-          do: fn -> IO.click_point(ctx, card.click) end
+          do: fn ->
+            IO.click_point(ctx, card.click)
+            dismiss_replace_prompts(ctx)
+          end
 
     ego_fallbacks =
-      for card <- ego_cards -- picked_ego, do: fn -> click_ego(ctx, card, ego_labels) end
+      for card <- ego_cards -- picked_ego,
+          do: fn ->
+            click_ego(ctx, card, ego_labels)
+            dismiss_replace_prompts(ctx)
+          end
 
     spec = [
       safe_area: :sc_reward_idego_safe_area,
       ready: :sc_reward_idego_confirm_ready,
-      confirm: :sc_reward_idego_confirm
+      confirm: :sc_reward_idego_confirm,
+      settle: fn -> dismiss_replace_prompts(ctx) end
     ]
 
     with :ok <- IO.confirm_loop(ctx, "idego", spec, ego_fallbacks ++ id_fallbacks) do
       Memory.put(ctx, :pack, nil)
 
       IO.leave_screen(ctx, :sc_reward_idego, @idego_leave_ms, "idego")
+    end
+  end
+
+  @replace_prompts [:sc_reward_idego_replace_identity, :sc_reward_idego_replace_ego]
+
+  defp dismiss_replace_prompts(ctx, tries_left \\ 6) do
+    case Enum.find(@replace_prompts, &IO.visible?/1) do
+      nil ->
+        :ok
+
+      _hook when tries_left == 0 ->
+        :ok
+
+      hook ->
+        Memory.event(ctx, :info, "idego: #{hook} is up, confirming it")
+        IO.click(ctx, hook)
+        IO.wait_gone(hook, 3_000)
+        dismiss_replace_prompts(ctx, tries_left - 1)
     end
   end
 

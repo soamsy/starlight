@@ -208,10 +208,11 @@ defmodule StarlightBot.Schemacraft.IO do
     safe = Keyword.get(spec, :safe_area)
     ready = Keyword.fetch!(spec, :ready)
     confirm = Keyword.fetch!(spec, :confirm)
-    do_confirm_loop(ctx, label, safe, ready, confirm, picks, 1)
+    do_confirm_loop(ctx, label, safe, ready, confirm, picks, 1, Keyword.get(spec, :settle))
   end
 
-  defp do_confirm_loop(ctx, label, safe, ready, confirm, picks, round) do
+  defp do_confirm_loop(ctx, label, safe, ready, confirm, picks, round, settle) do
+    if settle, do: settle.()
     if safe, do: move(ctx, safe)
 
     cond do
@@ -226,7 +227,7 @@ defmodule StarlightBot.Schemacraft.IO do
         [pick | rest] = picks
         Ctx.log(ctx, :info, "#{label}: confirm not ready (round #{round}), selecting another option (#{length(rest)} fallback(s) left)")
         pick.()
-        do_confirm_loop(ctx, label, safe, ready, confirm, rest, round + 1)
+        do_confirm_loop(ctx, label, safe, ready, confirm, rest, round + 1, settle)
     end
   end
 
