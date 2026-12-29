@@ -170,6 +170,32 @@ defmodule StarlightBot.Schemacraft.MemoryTest do
       assert mem.pending_drops == []
     end
 
+    test "a joining identity spends the sinner's banked slivers on upties", %{ctx: ctx} do
+      Memory.add_slivers(ctx, "outis", 2)
+      Memory.take_identity(ctx, entry("outis", 3, 1), nil)
+      assert uptie_of(ctx, "outis") == 2
+      assert Memory.get(ctx).slivers["outis"] == 0
+
+      Memory.add_slivers(ctx, "ishmael", 3)
+      Memory.take_identity(ctx, entry("ishmael", 4, 2), nil)
+      assert uptie_of(ctx, "ishmael") == 3
+      assert Memory.get(ctx).slivers["ishmael"] == 0
+    end
+
+    test "a joining identity cascades and keeps a surplus", %{ctx: ctx} do
+      Memory.add_slivers(ctx, "outis", 6)
+      Memory.take_identity(ctx, entry("outis", 3, 1), nil)
+      assert uptie_of(ctx, "outis") == 3
+      assert Memory.get(ctx).slivers["outis"] == 1
+    end
+
+    test "too few slivers leave a joining identity alone", %{ctx: ctx} do
+      Memory.add_slivers(ctx, "outis", 1)
+      Memory.take_identity(ctx, entry("outis", 3, 1), nil)
+      assert uptie_of(ctx, "outis") == 1
+      assert Memory.get(ctx).slivers["outis"] == 1
+    end
+
     test "an open slot adds without a drop and clear_drops empties the queue", %{ctx: ctx} do
       team_of(ctx, [{"faust", 1, 1}])
       Memory.take_identity(ctx, entry("outis", 3, 1), nil)

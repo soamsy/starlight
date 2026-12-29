@@ -93,12 +93,15 @@ defmodule StarlightBot.Schemacraft.Memory do
 
   def take_identity(ctx, entry, replaced) do
     [entry] = decorate([entry])
+    {slivers, [entry], ups} = auto_uptie(get(ctx).slivers, [entry], entry.sinner, [])
 
     update(ctx, fn state ->
       without = Enum.reject(state.sinners, &(&1.sinner == entry.sinner or (replaced && &1.sinner == replaced.sinner)))
       drops = if replaced && replaced.sinner != entry.sinner, do: [replaced | state.pending_drops], else: state.pending_drops
-      state |> Map.merge(%{sinners: without ++ [entry], pending_drops: drops}) |> Map.put(:pending_take, entry)
+      state |> Map.merge(%{sinners: without ++ [entry], pending_drops: drops, slivers: slivers}) |> Map.put(:pending_take, entry)
     end)
+
+    log_sliver_upties(ctx, entry.sinner, ups)
   end
 
   def reconcile_team(ctx, results) do
@@ -162,6 +165,10 @@ defmodule StarlightBot.Schemacraft.Memory do
     {slivers, sinners, ups} = auto_uptie(Map.update(state.slivers, sinner, count, &(&1 + count)), state.sinners, sinner, [])
     update(ctx, fn state -> %{state | slivers: slivers, sinners: sinners} end)
 
+    log_sliver_upties(ctx, sinner, ups)
+  end
+
+  defp log_sliver_upties(ctx, sinner, ups) do
     Enum.each(ups, fn {from, cost} ->
       event(ctx, :ok, "#{sinner} has enough slivers, uptie #{from} to #{from + 1} (spent #{cost})")
     end)
