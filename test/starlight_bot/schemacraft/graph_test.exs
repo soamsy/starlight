@@ -100,13 +100,13 @@ defmodule StarlightBot.Schemacraft.GraphTest do
 
   test "late floors hustle to the respite before the boss" do
     {graph, _} = Graph.observe(Graph.new(), [{{1, 0}, :encounter}, {{2, 0}, :respite}, {{3, 0}, :boss}])
-    assert Graph.mode(5, 3) == :hustle
-    assert {{2, 0}, :hustle, _} = Graph.pick(graph, 5, 3, 2)
+    assert Graph.mode(5, 4) == :hustle
+    assert {{2, 0}, :hustle, _} = Graph.pick(graph, 5, 4, 2)
   end
 
   test "a respite in reach is taken instead of the boss" do
     {graph, _} = Graph.observe(Graph.new(), [{{1, 0}, :respite}, {{2, 0}, :boss}])
-    assert {{1, 0}, :hustle, "respite is in reach" <> _} = Graph.pick(graph, 5, 3, 2)
+    assert {{1, 0}, :hustle, "respite is in reach" <> _} = Graph.pick(graph, 5, 4, 2)
     assert {{1, 0}, :sweep, "respite is in reach" <> _} = Graph.pick(graph, 1, 0, 2)
     graph = Graph.kill(graph, {1, 0})
     assert {{2, 0}, _, _} = Graph.pick(graph, 5, 3, 2)

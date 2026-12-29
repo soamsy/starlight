@@ -1,7 +1,7 @@
 defmodule StarlightBot.Schemacraft.Graph do
   @pitch 250
   @battle_kinds [:encounter, :elite]
-  @sweep_rolls %{1 => :all, 2 => :all, 3 => 5, 4 => 3, 5 => 3}
+  @sweep_rolls %{1 => :all, 2 => :all, 3 => 5, 4 => 4, 5 => 4}
   @dead_refusals 2
   @stuck_limit 3
   @outbound_skips 1
