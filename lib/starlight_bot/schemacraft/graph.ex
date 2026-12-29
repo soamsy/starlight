@@ -263,6 +263,7 @@ defmodule StarlightBot.Schemacraft.Graph do
 
   defp approach(reachable, target, graph, mode, allowance) do
     reachable
+    |> avoiding_temptations(target, graph)
     |> without_skips(graph, mode, allowance)
     |> Enum.min_by(
       fn {cell, kind} -> {dist(graph, cell, target), kind_penalty(kind), dist(graph, graph.dante, cell)} end,
@@ -272,6 +273,13 @@ defmodule StarlightBot.Schemacraft.Graph do
       nil -> nil
       {cell, _kind} -> cell
     end
+  end
+
+  defp avoiding_temptations(reachable, target, graph) do
+    here = dist(graph, graph.dante, target)
+    others = Map.reject(reachable, fn {_cell, kind} -> kind == :temptation end)
+
+    if Enum.any?(others, fn {cell, _kind} -> dist(graph, cell, target) < here end), do: others, else: reachable
   end
 
   defp without_skips(reachable, graph, :sweep, allowance) do
@@ -305,6 +313,7 @@ defmodule StarlightBot.Schemacraft.Graph do
   defp kind_penalty(:respite), do: 0
   defp kind_penalty(:boss), do: 0
   defp kind_penalty(:event), do: 2
+  defp kind_penalty(:temptation), do: 4
   defp kind_penalty(:clear), do: 3
   defp kind_penalty(_kind), do: 1
 end

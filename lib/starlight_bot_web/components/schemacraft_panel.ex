@@ -141,6 +141,7 @@ defmodule StarlightBotWeb.Components.SchemacraftPanel do
   defp node_class(:boss), do: "bg-error"
   defp node_class(:respite), do: "bg-success"
   defp node_class(:event), do: "bg-secondary"
+  defp node_class(:temptation), do: "bg-pink-500"
   defp node_class(_), do: "bg-base-300"
 
   @tier_order ~w(S A B C D E F G H I)

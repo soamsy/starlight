@@ -255,6 +255,8 @@ defmodule StarlightBot.Schemacraft.Runner do
   def handle(:sc_respite_uptie_selection, ctx), do: Board.respite_uptie(ctx)
   def handle(:sc_respite_universal_slivers, ctx), do: Board.respite_uptie(ctx, "universal sliver uptie", :sc_respite_universal_slivers)
   def handle(:sc_event, ctx), do: Board.event(ctx)
+  def handle(:sc_temptation, ctx), do: Board.temptation(ctx)
+  def handle(:sc_temptation_unclaimed_rewards, ctx), do: Board.temptation_unclaimed_rewards(ctx)
 
   def handle(screen, ctx) when screen in [:sc_reward_idego_replace_ego, :sc_reward_idego_replace_identity] do
     Memory.event(ctx, :info, "#{screen}: treating as a refinement and clicking it")

@@ -2,7 +2,7 @@ defmodule StarlightBot.Schemacraft.Trace do
   alias StarlightBot.Data
   alias StarlightBot.Schemacraft.Memory
 
-  @glyphs %{clear: ".", encounter: "B", elite: "E", respite: "R", boss: "!", event: "?"}
+  @glyphs %{clear: ".", encounter: "B", elite: "E", respite: "R", boss: "!", event: "?", temptation: "T"}
 
   def step(ctx, explanation) do
     record(ctx, "step", Map.put(explanation, :map, render(explanation)))

@@ -131,6 +131,20 @@ defmodule StarlightBot.Schemacraft.GraphTest do
     assert MapSet.equal?(second.sealed, MapSet.new([{-3, 0}, {-2, 0}, {0, 0}]))
   end
 
+  test "exploring picks anything else before a temptation, but a temptation before a cleared node" do
+    {graph, _} = Graph.observe(Graph.new(), [{{1, 0}, :temptation}, {{0, 1}, :encounter}, {{-1, 0}, :clear}])
+    assert {{0, 1}, _, _} = Graph.pick(graph, 1, 0, 1)
+    {graph, _} = Graph.observe(Graph.new(), [{{1, 0}, :temptation}, {{-1, 0}, :clear}])
+    assert {{1, 0}, _, _} = Graph.pick(graph, 1, 0, 1)
+  end
+
+  test "heading for an exit avoids a temptation unless it is the only way closer" do
+    {graph, _} = Graph.observe(Graph.new(), [{{1, 0}, :temptation}, {{0, 1}, :clear}, {{1, 1}, :clear}, {{2, 1}, :respite}])
+    assert {{0, 1}, _, _} = Graph.pick(graph, 5, 3, 1)
+    {graph, _} = Graph.observe(Graph.new(), [{{1, 0}, :temptation}, {{-1, 0}, :clear}, {{3, 0}, :respite}])
+    assert {{1, 0}, _, _} = Graph.pick(graph, 5, 3, 1)
+  end
+
   test "floor 3 sweeps for five rolls then hustles" do
     assert Graph.mode(3, 4) == :sweep
     assert Graph.mode(3, 5) == :hustle

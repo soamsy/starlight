@@ -18,6 +18,8 @@ defmodule StarlightBot.Schemacraft.Screens do
   screen :sc_respite_unclaimed_rewards, identity: :sc_respite_unclaimed_rewards, refines: :sc_respite
   screen :sc_respite, identity: :sc_respite
   screen :sc_event, identity: :sc_event
+  screen :sc_temptation_unclaimed_rewards, identity: :sc_temptation_unclaimed_rewards, refines: :sc_temptation
+  screen :sc_temptation, identity: :sc_temptation
   screen :sc_team_select, identity: :sc_team_select
   screen :sc_battle_report, identity: :sc_battle_report
   screen :sc_battle, identity: :sc_battle

@@ -7,6 +7,7 @@ defmodule StarlightBot.Schemacraft.Board do
     {:sc_graph_node_encounter, :encounter},
     {:sc_graph_node_encounter_elite, :elite},
     {:sc_graph_node_event, :event},
+    {:sc_graph_node_temptation, :temptation},
     {:sc_graph_node_boss_event, :event},
     {:sc_graph_node_respite, :respite},
     {:sc_graph_node_boss, :boss}
@@ -349,6 +350,27 @@ defmodule StarlightBot.Schemacraft.Board do
         end)
 
       if reached, do: finish_event(ctx), else: {:error, :event_confirm_never_appeared}
+    end
+  end
+
+  def temptation(ctx) do
+    Memory.stage(ctx, "temptation node")
+    pick_default = fn -> IO.click(ctx, :sc_temptation_default_option) end
+    _ = pick_default.()
+    spec = [ready: :sc_temptation_confirm_ready, confirm: :sc_temptation_confirm]
+
+    with :ok <- IO.confirm_loop(ctx, "temptation", spec, List.duplicate(pick_default, 3)) do
+      IO.leave_screen(ctx, :sc_temptation, 8_000, "temptation")
+    end
+  end
+
+  def temptation_unclaimed_rewards(ctx) do
+    Memory.stage(ctx, "temptation unclaimed rewards")
+    Memory.event(ctx, :info, "unclaimed rewards prompt, moving on")
+
+    with :ok <- IO.click(ctx, :sc_temptation_unclaimed_rewards) do
+      IO.wait_gone(:sc_temptation_unclaimed_rewards, 5_000)
+      :ok
     end
   end
 

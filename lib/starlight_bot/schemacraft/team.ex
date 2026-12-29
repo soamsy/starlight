@@ -14,10 +14,12 @@ defmodule StarlightBot.Schemacraft.Team do
   def handle(ctx) do
     Memory.stage(ctx, "team select")
     mem = Memory.get(ctx)
+    on_team = on_team_count(IO.frame())
 
     reason =
       cond do
         length(mem.sinners) < 4 -> "only #{length(mem.sinners)} sinner(s) in memory"
+        on_team != length(mem.sinners) -> "screen shows #{on_team} sinner(s) on the team, memory has #{length(mem.sinners)}"
         mem.next_battle == :boss -> "boss fight next"
         true -> nil
       end
@@ -131,6 +133,10 @@ defmodule StarlightBot.Schemacraft.Team do
 
   defp anonymous_entry(sinner) do
     %{sinner: sinner, profile_id: nil, name: "#{SinnerProfiles.label(sinner)} (unidentified)", uptie: 1}
+  end
+
+  defp on_team_count(frame) do
+    Enum.count(SinnerProfiles.sinners(), fn sinner -> IO.region(slot_hook(sinner)) != nil and not dead?(frame, sinner) end)
   end
 
   defp dead?(frame, sinner), do: IO.visible_in?(frame, :"sinner_dead_#{String.replace(sinner, "_", "")}")
