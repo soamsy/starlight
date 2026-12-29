@@ -94,6 +94,10 @@ defmodule StarlightBot.Navigation.Navigator do
     GenServer.cast(__MODULE__, :pause)
   end
 
+  def run_schemacraft(run_count \\ 1), do: manual({:run_schemacraft, run_count})
+
+  def resume_schemacraft, do: GenServer.cast(__MODULE__, :resume_schemacraft)
+
   def resume_luxcavation, do: GenServer.cast(__MODULE__, :resume_luxcavation)
 
   def resume_mirror_dungeon, do: GenServer.cast(__MODULE__, :resume_mirror_dungeon)
@@ -177,6 +181,40 @@ defmodule StarlightBot.Navigation.Navigator do
 
   def handle_cast({:run_luxcavation, _, _, _, _, _, _}, %{run_kind: :mirror_dungeon, task_pid: pid} = state) when is_pid(pid),
     do: refuse_run(state, "luxcavation", "mirror dungeon")
+
+  def handle_cast({:run_luxcavation, _, _, _, _, _, _}, %{run_kind: :schemacraft, task_pid: pid} = state) when is_pid(pid),
+    do: refuse_run(state, "luxcavation", "schemacraft")
+
+  def handle_cast({:run_mirror_dungeon, _, _, _}, %{run_kind: :schemacraft, task_pid: pid} = state) when is_pid(pid),
+    do: refuse_run(state, "mirror dungeon", "schemacraft")
+
+  def handle_cast({:run_schemacraft, _}, %{run_kind: kind, task_pid: pid} = state) when is_pid(pid) and kind in [:mirror_dungeon, :luxcavation],
+    do: refuse_run(state, "schemacraft", to_string(kind))
+
+  def handle_cast({:run_schemacraft, run_count}, state) do
+    state = state |> cancel_running() |> archive_run_times()
+    state = add_log(state, :info, "Running schemacraft")
+    pause_flag = :atomics.new(1, [])
+    ctx = nav_ctx(paused_to: {self(), :nav_paused}, pause_flag: pause_flag, run_memory_to: {self(), :nav_run_memory})
+    program = [DSL.invoke(StarlightBot.Schemacraft.Runner, :run, [run_count])]
+    state = launch(%{state | run_memory: %{}}, :run_script, program, ctx, [])
+
+    state = %{
+      state
+      | crash_retry: begin_retryable(state, {:run_schemacraft, run_count}),
+        phase: :running,
+        goal: nil,
+        run_kind: :schemacraft,
+        pause_flag: pause_flag,
+        run_clock: RunClock.start(now_ms()),
+        run_splits: [],
+        run_times_kind: nil,
+        run_started_at: DateTime.utc_now()
+    }
+
+    broadcast(state)
+    {:noreply, state}
+  end
 
   def handle_cast({:run_mirror_dungeon, _, _, _}, %{run_kind: :luxcavation, task_pid: pid} = state) when is_pid(pid),
     do: refuse_run(state, "mirror dungeon", "luxcavation")
@@ -344,6 +382,17 @@ defmodule StarlightBot.Navigation.Navigator do
 
   @impl true
   def handle_cast(:resume_luxcavation, state), do: {:noreply, state}
+
+  @impl true
+  def handle_cast(:resume_schemacraft, %{phase: :paused, task_pid: pid} = state) when is_pid(pid) do
+    clear_pause_request(state)
+    state = %{state | phase: :running} |> update_clock(&RunClock.start/2)
+    broadcast(state)
+    {:noreply, state}
+  end
+
+  @impl true
+  def handle_cast(:resume_schemacraft, state), do: {:noreply, state}
 
   @impl true
   def handle_cast(:pause, %{phase: :running, pause_flag: pause_flag} = state) when pause_flag != nil do
@@ -561,7 +610,7 @@ defmodule StarlightBot.Navigation.Navigator do
   defp restore_seeds(_state, seeds), do: seeds
 
   defp crash_retry(%{run_kind: kind, crash_retry: %{tries: tries} = retry}, reason)
-       when kind in [:mirror_dungeon, :luxcavation] and tries < @max_crash_retries do
+       when kind in [:mirror_dungeon, :luxcavation, :schemacraft] and tries < @max_crash_retries do
     if code_bug?(reason), do: nil, else: %{retry | tries: tries + 1}
   end
 

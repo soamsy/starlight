@@ -46,7 +46,7 @@ defmodule StarlightBotWeb.Live.LogLiveTest do
     {:noreply, socket} = LogLive.handle_info({:log_entry, entry}, socket)
     {:noreply, socket} = LogLive.handle_info({:log_entry, %{entry | seq: 1_000_000_000, text: "#{marker} live 2"}}, socket)
     {:noreply, socket} = LogLive.handle_info(:flush_entries, socket)
-    assert %{mode: "append", entries: [[999_999_999, _, "ok", _, []], [1_000_000_000, _, "ok", _, []]]} = List.last(pushed(socket))
+    assert %{mode: "append", entries: [[999_999_999, _, "ok", _, [], _], [1_000_000_000, _, "ok", _, [], _]]} = List.last(pushed(socket))
   end
 
   test "entries already sent in the reset are not sent again" do

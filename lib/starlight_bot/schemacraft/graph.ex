@@ -1,0 +1,232 @@
+defmodule StarlightBot.Schemacraft.Graph do
+  @pitch 250
+  @battle_kinds [:encounter, :elite]
+  @sweep_rolls %{1 => :all, 2 => :all, 3 => 5, 4 => 3, 5 => 3}
+
+  def new, do: %{nodes: %{}, dante: {0, 0}, blocked: MapSet.new(), wipes: 0}
+
+  def pitch, do: @pitch
+
+  def center({x, y, w, h}), do: {x + w / 2, y + h / 2}
+
+  def cell_for(center, dante_center, dante_cell) do
+    {cx, cy} = center
+    {dx, dy} = dante_center
+    {gx, gy} = dante_cell
+    {gx + round((cx - dx) / @pitch), gy + round((cy - dy) / @pitch)}
+  end
+
+  def screen_point(cell, dante_center, dante_cell) do
+    {cx, cy} = cell
+    {gx, gy} = dante_cell
+    {dx, dy} = dante_center
+    {dx + (cx - gx) * @pitch, dy + (cy - gy) * @pitch}
+  end
+
+  def distance({ax, ay}, {bx, by}), do: abs(ax - bx) + abs(ay - by)
+
+  def observe(graph, detections) do
+    seen =
+      Enum.reduce(detections, %{}, fn {cell, kind}, acc ->
+        Map.update(acc, cell, kind, fn existing -> if existing == :clear or kind == :clear, do: :clear, else: kind end)
+      end)
+
+    conflicts = Enum.filter(seen, fn {cell, kind} -> contradicts?(graph.nodes[cell], kind) end)
+
+    if conflicts == [] do
+      nodes = Enum.reduce(seen, graph.nodes, fn {cell, kind}, acc -> Map.put(acc, cell, kind) end)
+      {%{graph | nodes: nodes}, :merged}
+    else
+      nodes = Map.new(seen)
+      {%{graph | nodes: nodes, blocked: MapSet.new(), wipes: graph.wipes + 1}, {:wiped, conflicts}}
+    end
+  end
+
+  defp contradicts?(nil, _kind), do: false
+  defp contradicts?(:clear, _kind), do: false
+  defp contradicts?(_known, :clear), do: false
+  defp contradicts?(known, kind), do: known != kind
+
+  def visit(graph, cell), do: %{graph | nodes: Map.put(graph.nodes, cell, :clear), dante: cell}
+
+  def block(graph, cell), do: %{graph | blocked: MapSet.put(graph.blocked, cell)}
+
+  def unblock_all(graph), do: %{graph | blocked: MapSet.new()}
+
+  def kind_cells(graph, kinds) do
+    kinds = List.wrap(kinds)
+    for {cell, kind} <- graph.nodes, kind in kinds, do: cell
+  end
+
+  def mode(floor, rolls_used) do
+    case Map.get(@sweep_rolls, floor, 1) do
+      :all -> :sweep
+      limit when rolls_used < limit -> :sweep
+      _ -> :hustle
+    end
+  end
+
+  def pick(graph, floor, rolls_used, roll) do
+    mode = mode(floor, rolls_used)
+    reachable = reachable(graph, roll)
+    battles = kind_cells(graph, @battle_kinds)
+    respite = kind_cells(graph, :respite)
+    boss = kind_cells(graph, :boss)
+
+    {target, reason, leg} = target(mode, battles, respite, boss, graph)
+
+    choice =
+      case {target, leg} do
+        {nil, _leg} -> land_on_battle(reachable, graph, fn _cell -> true end) || explore(reachable, graph)
+        {cell, {:inbound, exit}} -> land_on_battle(reachable, graph, &(distance(&1, exit) <= distance(graph.dante, exit))) || approach(reachable, cell, graph)
+        {cell, _leg} -> approach(reachable, cell, graph)
+      end
+
+    case choice do
+      nil -> {nil, mode, reason}
+      cell -> {cell, mode, reason_for(reason, target, cell)}
+    end
+  end
+
+  def explain(graph, floor, rolls_used, roll) do
+    mode = mode(floor, rolls_used)
+    reachable = reachable(graph, roll)
+    battles = kind_cells(graph, @battle_kinds)
+    respite = kind_cells(graph, :respite)
+    boss = kind_cells(graph, :boss)
+    {target, reason, leg} = target(mode, battles, respite, boss, graph)
+    {choice, _mode, decision} = pick(graph, floor, rolls_used, roll)
+
+    options =
+      reachable
+      |> Enum.map(fn {cell, kind} ->
+        %{
+          cell: cell,
+          kind: kind,
+          hop: distance(graph.dante, cell),
+          from_origin: distance({0, 0}, cell),
+          skips: if(kind in @battle_kinds, do: Enum.filter(battles, &skips_battle?(graph.dante, cell, [&1])), else: [])
+        }
+      end)
+      |> Enum.sort_by(&{&1.hop, &1.cell})
+
+    %{
+      floor: floor,
+      mode: mode,
+      rolls_used: rolls_used,
+      roll: roll,
+      dante: graph.dante,
+      nodes: Enum.sort(for {cell, kind} <- graph.nodes, do: {cell, kind}),
+      blocked: Enum.sort(MapSet.to_list(graph.blocked)),
+      unvisited_battles: Enum.sort(battles),
+      exits: %{respite: Enum.sort(respite), boss: Enum.sort(boss)},
+      target: target,
+      leg: leg_name(leg),
+      target_reason: reason,
+      options: options,
+      choice: choice,
+      decision: decision
+    }
+  end
+
+  defp leg_name({:inbound, _exit}), do: :inbound
+  defp leg_name(leg), do: leg
+
+  defp reason_for(reason, nil, _cell), do: "#{reason}, consuming battles on the way or hopping to expose fog"
+  defp reason_for(reason, target, target), do: "#{reason}, target is in reach"
+  defp reason_for(reason, target, _cell), do: "#{reason}, moving toward #{inspect(target)}"
+
+  defp reachable(graph, roll) do
+    graph.nodes
+    |> Enum.filter(fn {cell, _kind} ->
+      d = distance(graph.dante, cell)
+      d >= 1 and (roll == nil or d <= roll) and not MapSet.member?(graph.blocked, cell)
+    end)
+    |> Map.new()
+  end
+
+  defp target(mode, battles, respite, boss, graph) do
+    case {respite ++ boss, mode} do
+      {[], _mode} -> {nil, "exit not found yet", :explore}
+      {[exit | _], :hustle} -> {exit, exit_reason(respite), :direct}
+      {[exit | _], :sweep} when battles == [] -> {exit, exit_reason(respite), :direct}
+      {[exit | _], :sweep} -> sweep_target(graph, battles, exit)
+    end
+  end
+
+  defp exit_reason([]), do: "heading to boss"
+  defp exit_reason(_respite), do: "heading to respite"
+
+  defp sweep_target(graph, battles, exit) do
+    here = distance(graph.dante, exit)
+    far_reached = graph |> visited_cells() |> Enum.map(&distance(&1, exit)) |> Enum.max(fn -> here end) |> max(here)
+    {ahead, level_or_behind} = Enum.split_with(battles, &(distance(&1, exit) > here))
+
+    cond do
+      here >= far_reached and ahead != [] -> {far_end(graph, ahead, exit), "sweeping, hopping to the far end away from the exit", :outbound}
+      level_or_behind != [] -> {nearest(graph.dante, level_or_behind), "sweeping, hopping back toward the exit over unvisited battles", {:inbound, exit}}
+      true -> {far_end(graph, ahead, exit), "sweeping, branch finished, hopping to the far end of the next", :outbound}
+    end
+  end
+
+  defp land_on_battle(reachable, graph, allowed?) do
+    unvisited = kind_cells(graph, @battle_kinds)
+
+    reachable
+    |> Enum.filter(fn {cell, kind} ->
+      kind in @battle_kinds and allowed?.(cell) and not skips_battle?(graph.dante, cell, unvisited)
+    end)
+    |> Enum.max_by(fn {cell, _kind} -> {distance(graph.dante, cell), -distance({0, 0}, cell)} end, fn -> nil end)
+    |> case do
+      nil -> nil
+      {cell, _kind} -> cell
+    end
+  end
+
+  defp skips_battle?(from, to, battles) do
+    Enum.any?(battles, fn battle ->
+      battle != to and distance(from, battle) + distance(battle, to) == distance(from, to)
+    end)
+  end
+
+  defp far_end(graph, battles, exit), do: Enum.max_by(battles, &{distance(&1, exit), -distance(graph.dante, &1)})
+
+  defp visited_cells(graph), do: [graph.dante | kind_cells(graph, :clear)]
+
+  defp nearest(from, cells), do: Enum.min_by(cells, &distance(from, &1), fn -> nil end)
+
+  defp approach(reachable, target, graph) do
+    reachable
+    |> Enum.min_by(
+      fn {cell, kind} -> {distance(cell, target), kind_penalty(kind), distance(graph.dante, cell)} end,
+      fn -> nil end
+    )
+    |> case do
+      nil -> nil
+      {cell, _kind} -> cell
+    end
+  end
+
+  defp explore(reachable, graph) do
+    reachable
+    |> candidates()
+    |> Enum.max_by(fn {cell, kind} -> {-kind_penalty(kind), distance(graph.dante, cell), distance({0, 0}, cell)} end, fn -> nil end)
+    |> case do
+      nil -> nil
+      {cell, _kind} -> cell
+    end
+  end
+
+  defp candidates(reachable) do
+    fresh = Enum.reject(reachable, fn {_cell, kind} -> kind == :clear end)
+    if fresh == [], do: Map.to_list(reachable), else: fresh
+  end
+
+  defp kind_penalty(:encounter), do: 0
+  defp kind_penalty(:elite), do: 0
+  defp kind_penalty(:respite), do: 0
+  defp kind_penalty(:boss), do: 0
+  defp kind_penalty(:event), do: 2
+  defp kind_penalty(:clear), do: 3
+  defp kind_penalty(_kind), do: 1
+end

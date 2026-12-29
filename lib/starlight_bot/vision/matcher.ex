@@ -87,6 +87,28 @@ defmodule StarlightBot.Vision.Matcher do
     |> Enum.find_value(fn {:ok, {name, rects}} -> rects != [] && {name, rects} end)
   end
 
+  def find_all_batch(%Frame{} = frame, hook_names) when is_list(hook_names) do
+    hooks = for name <- hook_names, {:ok, hook} <- [HookRegistry.find(name)], do: {name, hook}
+
+    crops =
+      hooks
+      |> Enum.map(fn {_name, hook} -> search_region(hook) end)
+      |> Enum.uniq()
+      |> Map.new(fn region ->
+        {mat, offset} = crop_to_region(frame, region)
+        gray = if Enum.any?(hooks, fn {_name, hook} -> hook.method == :gray and search_region(hook) == region end), do: Evision.cvtColor(mat, @color_bgr2gray)
+        {region, {mat, gray, offset}}
+      end)
+
+    hooks
+    |> Task.async_stream(
+      fn {name, hook} -> {name, match_in_crop(Map.fetch!(crops, search_region(hook)), hook)} end,
+      max_concurrency: System.schedulers_online(),
+      timeout: :infinity
+    )
+    |> Map.new(fn {:ok, {name, rects}} -> {name, rects} end)
+  end
+
   defp match_in_crop({_mat, gray, offset}, %Hook{method: :gray} = hook) do
     gray
     |> match_template(hook.gray_mat, @tm_ccoeff_normed, hook.mask_mat)

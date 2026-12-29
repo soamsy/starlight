@@ -13,6 +13,7 @@ defmodule StarlightBot.Data do
   def battle_debug_dir, do: Path.join(resolved().root, "battle_debug")
   def gift_scan_debug_dir, do: Path.join(resolved().root, "gift_scan_debug")
   def failure_shots_dir, do: Path.join(resolved().root, "failures")
+  def schemacraft_traces_dir, do: Path.join(resolved().root, "schemacraft_traces")
   def portal_token_path, do: Path.join(resolved().root, "portal_remote_desktop_token")
 
   def require_authoring! do

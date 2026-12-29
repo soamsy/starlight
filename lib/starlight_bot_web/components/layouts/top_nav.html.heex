@@ -19,6 +19,14 @@
         <kbd class="kbd kbd-xs hidden lg:inline-flex">2</kbd>
         <.icon :if={@run_kind == :luxcavation} name="lucide-filled-circle" class={["size-2", if(on_runner and @tab == :luxcavation, do: "text-primary-content", else: "text-success")]} />
       </.link>
+      <.link {run_link.(~p"/schemacraft")} data-hotkey="3"
+             class={"btn btn-xs lg:btn-sm gap-1 " <> if(on_runner and @tab == :schemacraft, do: "btn-primary", else: "btn-ghost text-base-content/50")}
+             title="Schemacraft">
+        <.icon name="lucide-hexagon" class="size-4 lg:size-5" />
+        <span class="font-semibold">SC</span>
+        <kbd class="kbd kbd-xs hidden lg:inline-flex">3</kbd>
+        <.icon :if={@run_kind == :schemacraft} name="lucide-filled-circle" class={["size-2", if(on_runner and @tab == :schemacraft, do: "text-primary-content", else: "text-success")]} />
+      </.link>
       <%= if nav = @team_nav do %>
         <TeamNav.team_selector nav={nav} on_page={on_teams} />
         <PlanPicker.pane_tabs team_id={nav.team_id} pane={nav.pane} counts={nav.counts} on_page={on_teams} />

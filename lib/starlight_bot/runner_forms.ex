@@ -4,7 +4,7 @@ defmodule StarlightBot.RunnerForms do
   alias StarlightBot.PackPlans.Resolver
 
   @topic "runner_forms"
-  @runners ~w(mirror_dungeon luxcavation)
+  @runners ~w(mirror_dungeon luxcavation schemacraft)
   @rewards %{"none" => :none, "claim" => :claim, "weekly" => :claim, "auto" => :claim}
   @legacy_weekly %{"claim" => {"0", "always"}, "weekly" => {"3", "always"}, "auto" => {"3", "hard"}}
 

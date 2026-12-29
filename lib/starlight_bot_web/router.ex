@@ -25,6 +25,7 @@ defmodule StarlightBotWeb.Router do
       live "/teams", Live.TeamEditorLive
       live "/luxcavation", Live.RunnerLive, :luxcavation
       live "/mirror-dungeon", Live.RunnerLive, :mirror_dungeon
+      live "/schemacraft", Live.RunnerLive, :schemacraft
       live "/shop-runner", Live.ShopRunnerLive
       live "/rewards", Live.RewardsLive
       live "/log", Live.LogLive

@@ -1239,13 +1239,14 @@ const LogVirtual = {
 
   readFilterKey() {
     const d = this.el.dataset
-    return `${d.showSteps}|${d.errorsOnly}|${d.machine || ""}`
+    return `${d.showSteps}|${d.errorsOnly}|${d.decisionsOnly}|${d.machine || ""}`
   },
 
   passes(e) {
     const d = this.el.dataset
     return (d.showSteps === "true" || e.kind !== "step") &&
       (d.errorsOnly !== "true" || e.kind === "error" || FAILURE_SHOT_RE.test(e.text)) &&
+      (d.decisionsOnly !== "true" || e.tag === "decision" || e.kind === "error") &&
       (!d.machine || e.lineage.includes(d.machine))
   },
 
@@ -1462,7 +1463,7 @@ const LogVirtual = {
   }
 }
 
-const parseLogEntry = ([seq, at, kind, text, lineage]) => ({ seq, at, kind, text, lineage, h: 0, hv: -1 })
+const parseLogEntry = ([seq, at, kind, text, lineage, tag]) => ({ seq, at, kind, text, lineage, tag, h: 0, hv: -1 })
 
 const PlanClipboard = {
   mounted() {

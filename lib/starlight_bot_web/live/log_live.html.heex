@@ -10,6 +10,10 @@
       <input type="checkbox" class="toggle toggle-xs toggle-error" checked={@errors_only} phx-click="toggle_errors" /> errors only
     </label>
 
+    <label class="flex items-center gap-1.5 text-sm cursor-pointer select-none">
+      <input type="checkbox" class="toggle toggle-xs toggle-info" checked={@decisions_only} phx-click="toggle_decisions" /> decisions only
+    </label>
+
     <label :if={not @embedded?} class="flex items-center gap-1.5 text-sm cursor-pointer select-none">
       <input type="checkbox" class="toggle toggle-xs toggle-accent" checked={@failure_screenshots} phx-click="toggle_failure_screenshots" /> failure screenshots
     </label>
@@ -81,6 +85,7 @@
        data-count-id={"#{@lines_dom_id}-count"}
        data-show-steps={to_string(@show_steps)}
        data-errors-only={to_string(@errors_only)}
+       data-decisions-only={to_string(@decisions_only)}
        data-machine={@machine_filter && pid_text(@machine_filter)}>
     <div id={"#{@lines_dom_id}-scroll"} phx-update="ignore" class="relative h-full overflow-y-auto px-2 font-mono text-xs"></div>
   </div>

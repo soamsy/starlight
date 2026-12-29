@@ -11,7 +11,7 @@ defmodule StarlightBot.LogStore do
 
   def subscribe, do: Phoenix.PubSub.subscribe(StarlightBot.PubSub, @topic)
 
-  def append(kind, text, lineage \\ []), do: GenServer.cast(__MODULE__, {:append, now(), kind, text, lineage})
+  def append(kind, text, lineage \\ [], tag \\ nil), do: GenServer.cast(__MODULE__, {:append, now(), kind, text, lineage, tag})
 
   def now do
     ms = System.os_time(:millisecond)
@@ -90,9 +90,9 @@ defmodule StarlightBot.LogStore do
   end
 
   @impl true
-  def handle_cast({:append, at, kind, text, lineage}, state) do
+  def handle_cast({:append, at, kind, text, lineage, tag}, state) do
     seq = state.seq + 1
-    entry = %{seq: seq, at: at, kind: kind, text: to_string(text), lineage: lineage}
+    entry = %{seq: seq, at: at, kind: kind, text: to_string(text), lineage: lineage, tag: tag}
     :ets.insert(@table, {seq, entry})
     if seq > @memory_limit, do: :ets.delete(@table, seq - @memory_limit)
     if state.device, do: IO.write(state.device, format(entry) <> "\n")

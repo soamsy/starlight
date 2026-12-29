@@ -7,6 +7,9 @@
 
     <div class="flex flex-col shrink-0">
     <div class="runner-pane rounded-xl p-3 flex flex-col gap-3">
+    <%= if @tab == :schemacraft do %>
+      <StarlightBotWeb.Components.SchemacraftPanel.controls phase={@phase} pause_requested={@pause_requested} other_running?={@other_running?} run_kind={@run_kind} countdown={@countdown} sc_runs={@sc_runs} gate={gate(@game_window_rect, @game_launch_label, @game_launcher_missing, @game_update_pending)} busy={@game_window_busy} />
+    <% else %>
     <%= if @tab == :mirror_dungeon do %>
       <%= if @teams == [] do %>
         <div class="text-xs text-base-content/40 bg-base-300 rounded-xl p-3">
@@ -480,6 +483,7 @@
       </div>
 
     <% end %>
+    <% end %>
 
       <%!-- Countdown overlay --%>
       <%= if @countdown do %>
@@ -532,6 +536,8 @@
         </span>
       <% end %>
     </div>
+
+    <StarlightBotWeb.Components.SchemacraftPanel.memory :if={@tab == :schemacraft} sc={@run_memory[:sc]} />
 
     <StarlightBotWeb.Live.LogLive.panel socket={@socket} id="runner-log" class="flex-1 min-h-0" />
   </div>

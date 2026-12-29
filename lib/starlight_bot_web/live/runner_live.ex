@@ -62,6 +62,7 @@ defmodule StarlightBotWeb.Live.RunnerLive do
      |> assign(:gift_scan_debug, StarlightBot.GiftScanDebug.enabled?())
      |> assign(:pending_action, nil)
      |> assign(:countdown, nil)
+     |> assign(:sc_runs, sc_runs_from(RunnerForms.get("schemacraft")))
      |> restore_form(RunnerForms.get("mirror_dungeon"))
      |> assign(:today, LuxSchedule.today())
      |> assign(:exp_pin, nil)
@@ -78,7 +79,7 @@ defmodule StarlightBotWeb.Live.RunnerLive do
   end
 
   @impl true
-  def handle_params(_params, _uri, %{assigns: %{live_action: tab}} = socket) when tab in [:mirror_dungeon, :luxcavation] do
+  def handle_params(_params, _uri, %{assigns: %{live_action: tab}} = socket) when tab in [:mirror_dungeon, :luxcavation, :schemacraft] do
     {:noreply, socket |> assign(:tab, tab) |> assign_other_running()}
   end
 
@@ -122,7 +123,7 @@ defmodule StarlightBotWeb.Live.RunnerLive do
   end
 
   @impl true
-  def handle_event("restore_tab", %{"tab" => tab}, socket) when tab in ~w(mirror_dungeon luxcavation) do
+  def handle_event("restore_tab", %{"tab" => tab}, socket) when tab in ~w(mirror_dungeon luxcavation schemacraft) do
     {:noreply, socket |> assign(:tab, String.to_existing_atom(tab)) |> assign_other_running()}
   end
 
@@ -301,8 +302,30 @@ defmodule StarlightBotWeb.Live.RunnerLive do
   end
 
   @impl true
+  def handle_event("sc_runs", %{"sc_runs" => value}, socket) do
+    runs = sc_runs_from(%{"runs" => value})
+    RunnerForms.put("schemacraft", %{"runs" => runs})
+    {:noreply, assign(socket, :sc_runs, runs)}
+  end
+
+  @impl true
+  def handle_event("run_schemacraft", _, socket) do
+    if socket.assigns.phase == :idle and socket.assigns.countdown == nil and not socket.assigns.other_running? do
+      {:noreply, start_countdown(socket, {:run_schemacraft, socket.assigns.sc_runs})}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  @impl true
   def handle_event("resume", _, socket) do
-    action = if socket.assigns.run_kind == :luxcavation, do: :resume_luxcavation, else: :resume_mirror_dungeon
+    action =
+      case socket.assigns.run_kind do
+        :luxcavation -> :resume_luxcavation
+        :schemacraft -> :resume_schemacraft
+        _ -> :resume_mirror_dungeon
+      end
+
     {:noreply, start_countdown(socket, action)}
   end
 
@@ -477,6 +500,7 @@ defmodule StarlightBotWeb.Live.RunnerLive do
     if hours > 0, do: "#{hours}:#{minutes}:#{seconds}", else: "#{minutes}:#{seconds}"
   end
 
+  def other_running_notice(:schemacraft), do: "Schemacraft is running. Cancel it from its tab before starting this."
   def other_running_notice(:luxcavation), do: "Luxcavation is running. Cancel it from its tab before starting this."
   def other_running_notice(:mirror_dungeon), do: "Mirror dungeon is running. Cancel it from its tab before starting this."
   def other_running_notice(:enkephalin), do: "Enkephalin charge is running. Wait for it to finish before starting this."
@@ -1167,6 +1191,15 @@ defmodule StarlightBotWeb.Live.RunnerLive do
     socket
   end
 
+  defp sc_runs_from(%{"runs" => runs}) do
+    case Integer.parse(to_string(runs)) do
+      {n, _} when n >= 1 -> min(n, 99)
+      _ -> 1
+    end
+  end
+
+  defp sc_runs_from(_), do: 1
+
   defp start_countdown(socket, action) do
     Process.send_after(self(), :countdown_tick, 1_000)
 
@@ -1194,6 +1227,10 @@ defmodule StarlightBotWeb.Live.RunnerLive do
          )
 
   defp run_pending_action(:resume_luxcavation), do: Navigator.resume_luxcavation()
+
+  defp run_pending_action({:run_schemacraft, run_count}), do: Navigator.run_schemacraft(run_count)
+
+  defp run_pending_action(:resume_schemacraft), do: Navigator.resume_schemacraft()
 
   defp run_pending_action({:run_mirror_dungeon, picks, run_count, config}),
     do: Navigator.run_mirror_dungeon(picks, run_count, config)
@@ -1227,6 +1264,8 @@ defmodule StarlightBotWeb.Live.RunnerLive do
   end
 
   def pending_action_label(:resume_mirror_dungeon), do: "resume mirror dungeon"
+  def pending_action_label({:run_schemacraft, _}), do: "start schemacraft"
+  def pending_action_label(:resume_schemacraft), do: "resume schemacraft"
   def pending_action_label(:prepare_lineups), do: "prepare lineups in Lux"
 
   def pending_action_label(

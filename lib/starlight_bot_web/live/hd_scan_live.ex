@@ -116,6 +116,7 @@ defmodule StarlightBotWeb.Live.HdScanLive do
   @impl true
   def handle_info({:hd_scan, ref, events}, %{assigns: %{scan: %{ref: ref}}} = socket), do: {:noreply, handle_scan_batch(events, socket)}
   def handle_info({:hd_scan, _stale_ref, _event}, socket), do: {:noreply, socket}
+  def handle_info(_msg, socket), do: {:noreply, socket}
 
   defp handle_scan_batch(events, socket) do
     scored = for {:scored, entry, _result} <- events, into: MapSet.new(), do: entry.hook

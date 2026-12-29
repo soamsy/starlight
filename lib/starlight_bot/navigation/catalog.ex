@@ -41,6 +41,7 @@ defmodule StarlightBot.Navigation.Catalog do
     StarlightBot.Navigation.Screens.MountingTrials,
     StarlightBot.Navigation.Screens.EncounterReward,
     StarlightBot.Navigation.Screens.Adversities,
+    StarlightBot.Schemacraft.Screens,
   ]
 
   def all_screens(screen_modules \\ @screen_modules) do

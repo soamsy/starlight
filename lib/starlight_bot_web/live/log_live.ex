@@ -34,6 +34,7 @@ defmodule StarlightBotWeb.Live.LogLive do
      |> assign(:oldest_seq, nil)
      |> assign(:show_steps, false)
      |> assign(:errors_only, false)
+     |> assign(:decisions_only, false)
      |> assign(:failure_screenshots, AppSettings.failure_screenshots?())
      |> assign(:machine_filter, nil)
      |> assign(:machine_filter_label, nil)}
@@ -52,6 +53,8 @@ defmodule StarlightBotWeb.Live.LogLive do
   def handle_event("toggle_steps", _, socket), do: {:noreply, update(socket, :show_steps, &(not &1))}
 
   def handle_event("toggle_errors", _, socket), do: {:noreply, update(socket, :errors_only, &(not &1))}
+
+  def handle_event("toggle_decisions", _, socket), do: {:noreply, update(socket, :decisions_only, &(not &1))}
 
   def handle_event("toggle_failure_screenshots", _, socket) do
     enabled? = not socket.assigns.failure_screenshots
@@ -132,7 +135,7 @@ defmodule StarlightBotWeb.Live.LogLive do
   end
 
   defp encode(entry),
-    do: [entry.seq, LogStore.format_time(entry.at), Atom.to_string(entry.kind), entry.text, entry |> Map.get(:lineage, []) |> Enum.map(&pid_text/1)]
+    do: [entry.seq, LogStore.format_time(entry.at), Atom.to_string(entry.kind), entry.text, entry |> Map.get(:lineage, []) |> Enum.map(&pid_text/1), entry |> Map.get(:tag) |> then(&if(&1, do: Atom.to_string(&1), else: ""))]
 
   defp last_seq([]), do: 0
   defp last_seq(entries), do: List.last(entries).seq

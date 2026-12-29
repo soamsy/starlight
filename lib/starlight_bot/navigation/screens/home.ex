@@ -22,6 +22,7 @@ defmodule StarlightBot.Navigation.Screens.Home do
     transition to: :home_dispense, do: [reclick_until_arrived(:home_dispense_unselected)]
     transition to: :lux, do: [reclick_until_arrived(:home_drive_lux, every: 1500, tries: 6)]
     transition to: :md_door, do: [reclick_until_arrived(:home_drive_mirror_dungeon)]
+    transition to: :sc_door, do: [reclick_until_arrived(:home_drive_schemacraft, every: 1500, tries: 6)]
   end
 
   screen :home_sinners, identity: :home_sinners_selected, refines: :home do
