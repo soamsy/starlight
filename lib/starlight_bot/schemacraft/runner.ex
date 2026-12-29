@@ -216,6 +216,15 @@ defmodule StarlightBot.Schemacraft.Runner do
       :ok
     end
   end
+  def handle(:sc_graph_team_loadout, ctx) do
+    Memory.event(ctx, :info, "team loadout is open, closing it with esc")
+
+    with :ok <- IO.act(ctx, [DSL.key(:esc)]) do
+      IO.leave_screen(ctx, :sc_graph_team_loadout, 5_000, "team loadout", :team_loadout_never_closed)
+      :ok
+    end
+  end
+
   def handle(:sc_team_select, ctx), do: Team.handle(ctx)
   def handle(:sc_battle, ctx), do: battle(ctx)
 

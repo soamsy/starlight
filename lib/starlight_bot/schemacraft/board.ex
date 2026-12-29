@@ -162,8 +162,35 @@ defmodule StarlightBot.Schemacraft.Board do
         Memory.update(ctx, fn state -> %{state | graph: Graph.block(state.graph, cell)} end)
         :ok
 
+      :blocked ->
+        Memory.event(ctx, :info, "cell #{inspect(cell)} showed the unreachable popup, recovering")
+        Trace.note(ctx, "enter", %{cell: cell, kind: kind, result: :blocked})
+        Memory.update(ctx, fn state -> %{state | graph: Graph.block(state.graph, cell)} end)
+        recover_from_unreachable(ctx)
+
       {:error, _} = error ->
         error
+    end
+  end
+
+  defp recover_from_unreachable(ctx) do
+    with :ok <- IO.act(ctx, [DSL.key(:esc)]) do
+      IO.wait_gone(:sc_graph_unreachable, 3_000)
+      IO.sleep(500)
+
+      with :ok <- IO.click(ctx, :sc_graph_team_loadout), do: close_loadout(ctx)
+    end
+  end
+
+  defp close_loadout(ctx) do
+    if IO.wait_gone(:sc_graph_dante, 3_000) and IO.visible?(:sc_exit_available) do
+      with :ok <- IO.act(ctx, [DSL.key(:esc)]) do
+        IO.wait(:sc_graph_dante, 5_000)
+        :ok
+      end
+    else
+      Memory.event(ctx, :info, "team loadout did not open after the click, carrying on")
+      :ok
     end
   end
 
@@ -171,10 +198,10 @@ defmodule StarlightBot.Schemacraft.Board do
 
   defp click_and_confirm(ctx, point, tries) do
     with :ok <- IO.click_point(ctx, point) do
-      if IO.wait(:sc_graph_enter_confirm, @enter_wait_ms) do
-        IO.click(ctx, :sc_graph_enter_confirm)
-      else
-        click_and_confirm(ctx, point, tries - 1)
+      cond do
+        not IO.wait({:any, [:sc_graph_enter_confirm, :sc_graph_unreachable]}, @enter_wait_ms) -> click_and_confirm(ctx, point, tries - 1)
+        IO.visible?(:sc_graph_unreachable) -> :blocked
+        true -> IO.click(ctx, :sc_graph_enter_confirm)
       end
     end
   end

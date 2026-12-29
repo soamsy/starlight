@@ -34,4 +34,8 @@ defmodule StarlightBot.Schemacraft.Screens do
   screen :sc_door, identity: :sc_door do
     transition to: :home_drive, do: [key(:esc)]
   end
+
+  screen :sc_graph_team_loadout, identity: :sc_exit_available do
+    transition to: :sc_graph, do: [key(:esc)]
+  end
 end
