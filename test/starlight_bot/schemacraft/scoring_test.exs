@@ -18,6 +18,20 @@ defmodule StarlightBot.Schemacraft.ScoringTest do
     assert Scoring.min_floor_for_count(10) == 4
   end
 
+  test "identity counts pin the floor" do
+    assert Enum.map([5, 7, 9], &Scoring.floor_for_count(&1, 4)) == [1, 2, 3]
+    assert Scoring.floor_for_count(7, 1) == 2
+    assert Scoring.floor_for_count(12, 5) == 5
+    assert Scoring.floor_for_count(12, 2) == 4
+    assert Scoring.floor_for_count(6, 1) == 2
+  end
+
+  test "best_replacement ignores open slots and weakest_first orders by tier then uptie" do
+    team = [member(2, "a", 1), member(4, "b", 3), member(3, "c", 1)]
+    assert {_value, %{sinner: "b"}} = Scoring.best_replacement(@tiers, card(0, 1, "z", 1), team)
+    assert Enum.map(Scoring.weakest_first(@tiers, team), & &1.sinner) == ["b", "c", "a"]
+  end
+
   test "replacement requires two tiers of improvement" do
     assert Scoring.replace_value(@tiers, card(0, 2, "a", 1), member(1, "a", 1)) == nil
     assert Scoring.replace_value(@tiers, card(0, 1, "a", 1), member(3, "a", 1)) == 7

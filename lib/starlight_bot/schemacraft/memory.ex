@@ -24,6 +24,7 @@ defmodule StarlightBot.Schemacraft.Memory do
       floor_bump_locked?: false,
       pack: nil,
       pending_drops: [],
+      pending_take: nil,
       battles: 0,
       stage: "starting"
     }
@@ -96,7 +97,54 @@ defmodule StarlightBot.Schemacraft.Memory do
     update(ctx, fn state ->
       without = Enum.reject(state.sinners, &(&1.sinner == entry.sinner or (replaced && &1.sinner == replaced.sinner)))
       drops = if replaced && replaced.sinner != entry.sinner, do: [replaced | state.pending_drops], else: state.pending_drops
-      %{state | sinners: without ++ [entry], pending_drops: drops}
+      state |> Map.merge(%{sinners: without ++ [entry], pending_drops: drops}) |> Map.put(:pending_take, entry)
+    end)
+  end
+
+  def reconcile_team(ctx, results) do
+    before = get(ctx).sinners
+    entries = results |> Enum.map(&reconciled_entry(&1, before)) |> decorate()
+
+    update(ctx, fn state ->
+      kept = Enum.reject(state.sinners, fn s -> Enum.any?(entries, &(&1.sinner == s.sinner)) end)
+      %{state | sinners: kept ++ entries}
+    end)
+
+    Enum.each(get(ctx).sinners, fn now ->
+      case Enum.find(before, &(&1.sinner == now.sinner)) do
+        nil -> event(ctx, :ok, "team fix: #{now.name} (#{now.sinner}) was missing from memory")
+        %{profile_id: same} when same == now.profile_id -> :ok
+        old -> event(ctx, :ok, "team fix: #{now.sinner} was #{old.name}, now #{now.name}")
+      end
+    end)
+  end
+
+  defp reconciled_entry(result, known) do
+    entry = entry_from_result(result)
+
+    case Enum.find(known, &(&1.sinner == entry.sinner)) do
+      %{profile_id: id, uptie: uptie} when is_integer(uptie) and (id == entry.profile_id or is_nil(id)) -> %{entry | uptie: uptie}
+      _ -> entry
+    end
+  end
+
+  def clamp_floor(ctx, count) do
+    floor = current_floor(ctx)
+    target = Scoring.floor_for_count(count, floor)
+
+    if target != floor do
+      put(ctx, :floor, target)
+      event(ctx, :ok, "team overflow shows #{count} identities, floor corrected from #{floor} to #{target}")
+    end
+
+    :ok
+  end
+
+  def finish_overflow(ctx, removed, present) do
+    update(ctx, fn state ->
+      restored = Enum.filter(state.pending_drops, &(&1.sinner in present))
+      kept = (state.sinners ++ restored) |> Enum.uniq_by(& &1.sinner) |> Enum.reject(&(&1.sinner in removed))
+      state |> Map.merge(%{sinners: kept, pending_drops: []}) |> Map.put(:pending_take, nil)
     end)
   end
 

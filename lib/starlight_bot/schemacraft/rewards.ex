@@ -355,7 +355,6 @@ defmodule StarlightBot.Schemacraft.Rewards do
 
   def team_overflow(ctx) do
     Memory.stage(ctx, "team overflow, choosing who to remove")
-    mem = Memory.get(ctx)
     tiers = Tiers.load()
     region = IO.region(:sc_reward_idego_team_overflow_scan_area)
 
@@ -367,26 +366,35 @@ defmodule StarlightBot.Schemacraft.Rewards do
         min_confidence: 0.0
       )
 
-    drops = MapSet.new(mem.pending_drops, & &1.sinner)
-    results = Enum.filter(all, &(&1.score >= 0.88)) ++ weak_drops(ctx, all, mem.pending_drops)
-
-    ordered =
-      results
+    strong =
+      all
+      |> Enum.filter(&(&1.score >= 0.88))
       |> Enum.sort_by(&(-&1.score))
       |> Enum.uniq_by(& &1.profile.sinner)
-      |> Enum.sort_by(fn r ->
-        {if(MapSet.member?(drops, r.profile.sinner), do: 0, else: 1),
-         -Tiers.rank(tiers, r.profile.id)}
-      end)
+
+    Memory.reconcile_team(ctx, strong)
+    Memory.clamp_floor(ctx, length(strong))
+
+    mem = Memory.get(ctx)
+    weak = weak_drops(ctx, all, mem.pending_drops) |> Enum.reject(fn r -> Enum.any?(strong, &(&1.profile.sinner == r.profile.sinner)) end)
+    results = strong ++ weak
+    clickable = MapSet.new(results, & &1.profile.sinner)
+
+    team =
+      (mem.sinners ++ mem.pending_drops)
+      |> Enum.uniq_by(& &1.sinner)
+      |> Enum.filter(&MapSet.member?(clickable, &1.sinner))
+
+    drops = plan_drops(tiers, mem, team)
 
     Memory.event(
       ctx,
       :info,
-      "overflow: #{length(ordered)} card(s) found, planned drops #{inspect(MapSet.to_list(drops))}"
+      "overflow: #{length(strong)} card(s) found, floor #{Memory.current_floor(ctx)}, drops #{inspect(Enum.map(drops, & &1.sinner))} (was #{inspect(Enum.map(mem.pending_drops, & &1.sinner))})"
     )
 
     Enum.each(
-      ordered,
+      strong,
       &Memory.event(
         ctx,
         :info,
@@ -394,7 +402,31 @@ defmodule StarlightBot.Schemacraft.Rewards do
       )
     )
 
-    remove_round(ctx, ordered, max(MapSet.size(drops), 1), 0)
+    drop_sinners = MapSet.new(drops, & &1.sinner)
+    new_sinner = mem.pending_take && mem.pending_take.sinner
+    planned = for drop <- drops, result = Enum.find(results, &(&1.profile.sinner == drop.sinner)), do: result
+
+    rest =
+      results
+      |> Enum.reject(&MapSet.member?(drop_sinners, &1.profile.sinner))
+      |> Enum.sort_by(&{if(&1.profile.sinner == new_sinner, do: 1, else: 0), -Tiers.rank(tiers, &1.profile.id)})
+
+    remove_round(ctx, planned ++ rest, max(length(drops), 1), 0, clickable)
+  end
+
+  defp plan_drops(tiers, mem, team) do
+    need = max(length(mem.pending_drops), 1)
+    new = mem.pending_take
+    pool = Enum.reject(team, &(new && &1.sinner == new.sinner))
+
+    preferred =
+      case new && Scoring.best_replacement(tiers, new, pool) do
+        {_value, replaced} -> [replaced]
+        _ -> []
+      end
+
+    rest = tiers |> Scoring.weakest_first(pool) |> Enum.reject(fn member -> Enum.any?(preferred, &(&1.sinner == member.sinner)) end)
+    Enum.take(preferred ++ rest, need)
   end
 
   defp weak_drops(ctx, all, pending) do
@@ -432,13 +464,13 @@ defmodule StarlightBot.Schemacraft.Rewards do
     end)
   end
 
-  defp remove_round(_ctx, _ordered, count, _selected) when count > 3,
+  defp remove_round(_ctx, _ordered, count, _selected, _present) when count > 3,
     do: {:error, :team_overflow_never_cleared}
 
-  defp remove_round(_ctx, ordered, count, _selected) when length(ordered) < count,
+  defp remove_round(_ctx, ordered, count, _selected, _present) when length(ordered) < count,
     do: {:error, :not_enough_overflow_candidates}
 
-  defp remove_round(ctx, ordered, count, selected) do
+  defp remove_round(ctx, ordered, count, selected, present) do
     ordered
     |> Enum.slice(selected, count - selected)
     |> Enum.each(fn r ->
@@ -450,11 +482,11 @@ defmodule StarlightBot.Schemacraft.Rewards do
     IO.click(ctx, :sc_reward_idego_team_overflow_confirm)
 
     if IO.wait_gone(:sc_reward_idego_team_overflow, 2_000) do
-      Memory.clear_drops(ctx)
+      Memory.finish_overflow(ctx, ordered |> Enum.take(count) |> Enum.map(& &1.profile.sinner), present)
       :ok
     else
       Memory.event(ctx, :info, "overflow screen still up, selecting one more")
-      remove_round(ctx, ordered, count + 1, count)
+      remove_round(ctx, ordered, count + 1, count, present)
     end
   end
 

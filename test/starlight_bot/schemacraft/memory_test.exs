@@ -206,4 +206,29 @@ defmodule StarlightBot.Schemacraft.MemoryTest do
              uptie: 1
            }
   end
+
+  describe "overflow reconciliation" do
+    defp result(sinner, id, kind), do: %{profile: %{sinner: sinner, id: id, name: sinner, name_en: sinner}, kind: kind, score: 0.95}
+
+    test "anonymous entries become known and keep their tracked uptie", %{ctx: ctx} do
+      team_of(ctx, [{"ishmael", nil, 2}, {"faust", 1, 1}])
+      Memory.reconcile_team(ctx, [result("ishmael", 7, :base), result("faust", 1, :base), result("rodion", 9, :uptie)])
+      sinners = Map.new(Memory.get(ctx).sinners, &{&1.sinner, {&1.profile_id, &1.uptie}})
+      assert sinners == %{"ishmael" => {7, 2}, "faust" => {1, 1}, "rodion" => {9, 3}}
+    end
+
+    test "clamp_floor pins exact caps and finish_overflow removes the dropped sinner", %{ctx: ctx} do
+      Memory.put(ctx, :floor, 3)
+      Memory.clamp_floor(ctx, 7)
+      assert Memory.current_floor(ctx) == 2
+
+      team_of(ctx, [{"faust", 1, 1}])
+      Memory.take_identity(ctx, entry("rodion", 9, 1), entry("ishmael", 7, 1))
+      assert Memory.get(ctx).pending_take.sinner == "rodion"
+      Memory.finish_overflow(ctx, ["faust"], ["faust", "ishmael", "rodion"])
+      mem = Memory.get(ctx)
+      assert Enum.sort(Enum.map(mem.sinners, & &1.sinner)) == ["ishmael", "rodion"]
+      assert {mem.pending_drops, mem.pending_take} == {[], nil}
+    end
+  end
 end

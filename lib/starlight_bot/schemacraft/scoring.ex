@@ -13,6 +13,11 @@ defmodule StarlightBot.Schemacraft.Scoring do
   def min_floor_for_count(count) when count <= 9, do: 3
   def min_floor_for_count(_count), do: 4
 
+  def floor_for_count(5, _current), do: 1
+  def floor_for_count(7, _current), do: 2
+  def floor_for_count(9, _current), do: 3
+  def floor_for_count(count, current), do: max(current, min_floor_for_count(count))
+
   def tier_points(diff) when diff <= 1, do: 0
   def tier_points(diff), do: round(0.75 * diff * diff)
 
@@ -45,9 +50,15 @@ defmodule StarlightBot.Schemacraft.Scoring do
     cond do
       same != nil -> take_option(replace_value(tiers, new, same), same)
       length(team) < cap(floor) -> {open_slot_value(tiers, new), nil}
-      true -> team |> Enum.map(&take_option(replace_value(tiers, new, &1), &1)) |> Enum.reject(&is_nil/1) |> Enum.max_by(&elem(&1, 0), fn -> nil end)
+      true -> best_replacement(tiers, new, team)
     end
   end
+
+  def best_replacement(tiers, new, team) do
+    team |> Enum.map(&take_option(replace_value(tiers, new, &1), &1)) |> Enum.reject(&is_nil/1) |> Enum.max_by(&elem(&1, 0), fn -> nil end)
+  end
+
+  def weakest_first(tiers, team), do: Enum.sort_by(team, &{-Tiers.rank(tiers, &1.profile_id), &1.uptie || 1})
 
   defp take_option(nil, _current), do: nil
   defp take_option(value, current), do: {value, current}

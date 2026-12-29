@@ -77,6 +77,7 @@ defmodule StarlightBot.Schemacraft.Team do
       end
     end
 
+    IO.move(ctx, :sc_team_select_clear_selection)
     IO.sleep(400)
   end
 
