@@ -10,7 +10,8 @@ defmodule StarlightBot.Schemacraft.Board do
     {:sc_graph_node_temptation, :temptation},
     {:sc_graph_node_boss_event, :event},
     {:sc_graph_node_respite, :respite},
-    {:sc_graph_node_boss, :boss}
+    {:sc_graph_node_boss, :boss},
+    {:sc_graph_node_boss_final, :boss}
   ]
   @floor_hooks for n <- 1..5, do: {n, :"sc_graph_floor_#{n}"}
   @roll_hooks for n <- 1..6, do: {n, :"sc_graph_roll_#{n}"}
