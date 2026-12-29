@@ -23,7 +23,8 @@ defmodule StarlightBot.Schemacraft.ScoringTest do
     assert Scoring.floor_for_count(7, 1) == 2
     assert Scoring.floor_for_count(12, 5) == 5
     assert Scoring.floor_for_count(12, 2) == 4
-    assert Scoring.floor_for_count(6, 1) == 2
+    assert Scoring.floor_for_count(6, 1) == 1
+    assert Scoring.floor_for_count(8, 2) == 2
   end
 
   test "best_replacement ignores open slots and weakest_first orders by tier then uptie" do

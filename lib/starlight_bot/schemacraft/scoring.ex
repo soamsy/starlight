@@ -16,7 +16,7 @@ defmodule StarlightBot.Schemacraft.Scoring do
   def floor_for_count(5, _current), do: 1
   def floor_for_count(7, _current), do: 2
   def floor_for_count(9, _current), do: 3
-  def floor_for_count(count, current), do: max(current, min_floor_for_count(count))
+  def floor_for_count(count, current), do: max(current, min_floor_for_count(count - 1))
 
   def tier_points(diff) when diff <= 1, do: 0
   def tier_points(diff), do: round(0.75 * diff * diff)
