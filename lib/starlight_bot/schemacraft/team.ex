@@ -101,7 +101,7 @@ defmodule StarlightBot.Schemacraft.Team do
 
     entries =
       for {sinner, candidates} <- slots,
-          entry = roster_entry(ctx, sinner, candidates, Enum.any?(frames, &(not dead?(&1, sinner)))),
+          entry = roster_entry(ctx, sinner, candidates, Enum.any?(frames, &(not unrecruited?(&1, sinner)))),
           do: entry
 
     anonymous = for %{profile_id: nil, name: name} <- entries, do: name
@@ -138,10 +138,10 @@ defmodule StarlightBot.Schemacraft.Team do
   end
 
   defp on_team_count(frame) do
-    Enum.count(SinnerProfiles.sinners(), fn sinner -> IO.region(slot_hook(sinner)) != nil and not dead?(frame, sinner) end)
+    Enum.count(SinnerProfiles.sinners(), fn sinner -> IO.region(slot_hook(sinner)) != nil and not unrecruited?(frame, sinner) end)
   end
 
-  defp dead?(frame, sinner), do: IO.visible_in?(frame, :"sinner_dead_#{String.replace(sinner, "_", "")}")
+  defp unrecruited?(frame, sinner), do: IO.visible_in?(frame, :"sinner_unrecruited_#{String.replace(sinner, "_", "")}")
 
   defp in_slot(results, sinner, {sx, sy}) do
     results
