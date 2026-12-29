@@ -19,6 +19,7 @@ defmodule StarlightBot.Schemacraft.Board do
   @dante_tries 8
   @universal_use_limit 12
   @exchange_limit 5
+  @exchanger_settle_ms 3_000
   @event_scroll_limit 8
   @event_scroll_clicks 3
   @event_scroll_settle_ms 500
@@ -249,7 +250,11 @@ defmodule StarlightBot.Schemacraft.Board do
     with :ok <- IO.click(ctx, :sc_respite_exchanger_max_conversions),
          :ok <- IO.click(ctx, :sc_respite_exchanger_confirm) do
       IO.sleep(500)
-      IO.leave_screen(ctx, :sc_respite_exchanger, 10_000, "exchanger", :exchanger_never_closed)
+
+      with :ok <- IO.leave_screen(ctx, :sc_respite_exchanger, 10_000, "exchanger", :exchanger_never_closed) do
+        IO.wait_gone(:sc_respite_exchange_ego_slivers_available, @exchanger_settle_ms)
+        :ok
+      end
     end
   end
 

@@ -1,7 +1,7 @@
 defmodule StarlightBotWeb.Components.SchemacraftPanel do
   use StarlightBotWeb, :html
 
-  alias StarlightBot.Schemacraft.Scoring
+  alias StarlightBot.Schemacraft.{Scoring, Tiers}
   alias StarlightBot.SinnerProfiles
   alias StarlightBotWeb.Components.WindowGate
 
@@ -144,8 +144,6 @@ defmodule StarlightBotWeb.Components.SchemacraftPanel do
   defp node_class(:temptation), do: "bg-pink-500"
   defp node_class(_), do: "bg-base-300"
 
-  @tier_order ~w(S A B C D E F G H I)
-
   defp portrait_src(%{uptie: uptie} = s) do
     portraits = portraits(s[:profile_id])
     {first, second} = if (uptie || 1) >= 3, do: {portraits.uptie, portraits.base}, else: {portraits.base, portraits.uptie}
@@ -172,9 +170,8 @@ defmodule StarlightBotWeb.Components.SchemacraftPanel do
   end
 
   defp sorted_team(sinners) do
-    Enum.sort_by(sinners, fn s ->
-      {Enum.find_index(@tier_order, &(&1 == s[:tier])) || length(@tier_order), -(s.uptie || 1)}
-    end)
+    tiers = Tiers.load()
+    Enum.sort_by(sinners, fn s -> {Tiers.sort_key(tiers, s[:profile_id]), -(s.uptie || 1)} end)
   end
 
   defp tier_class("S"), do: "border-0 bg-red-500 text-white"
