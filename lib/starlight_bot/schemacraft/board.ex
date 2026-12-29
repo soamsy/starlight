@@ -296,7 +296,7 @@ defmodule StarlightBot.Schemacraft.Board do
       candidates = uptie_candidates(ctx, frame, equipped)
       ranked = Enum.sort_by(candidates, fn c -> {Tiers.sort_key(tiers, c.result.profile.id), -c.result.score} end)
       spec = [safe_area: :sc_respite_uptie_safe_area, ready: :sc_respite_uptie_confirm_ready, confirm: :sc_respite_uptie_confirm]
-      Uptie.pick(ctx, ranked, tiers, label, spec, {leave_hook, 12_000})
+      Uptie.pick(ctx, ranked, tiers, label, spec, {leave_hook, 12_000}, consumes_slivers: leave_hook == :sc_respite_universal_slivers)
     end
   end
 

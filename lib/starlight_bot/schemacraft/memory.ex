@@ -167,6 +167,11 @@ defmodule StarlightBot.Schemacraft.Memory do
     end)
   end
 
+  def clear_slivers(ctx, sinner) do
+    update(ctx, fn state -> %{state | slivers: Map.put(state.slivers, sinner, 0)} end)
+    event(ctx, :info, "#{sinner}'s slivers were consumed by the universal sliver uptie")
+  end
+
   def add_universal_slivers(ctx, count) do
     update(ctx, fn state -> %{state | universal_slivers: state.universal_slivers + count} end)
   end

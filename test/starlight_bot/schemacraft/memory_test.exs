@@ -47,6 +47,15 @@ defmodule StarlightBot.Schemacraft.MemoryTest do
     assert mem.floor == 1
   end
 
+  describe "clear_slivers" do
+    test "zeroes only that sinner's slivers", %{ctx: ctx} do
+      Memory.add_slivers(ctx, "faust", 2)
+      Memory.add_slivers(ctx, "ryoshu", 1)
+      Memory.clear_slivers(ctx, "faust")
+      assert Memory.get(ctx).slivers == %{"faust" => 0, "ryoshu" => 1}
+    end
+  end
+
   describe "add_slivers" do
     test "accumulates without upties when the identity is not on the team", %{ctx: ctx} do
       Memory.add_slivers(ctx, "faust", 5)
