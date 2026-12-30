@@ -251,12 +251,15 @@ defmodule StarlightBot.Schemacraft.Rewards do
   defp describe_card(card, tiers) do
     case card.profile_id do
       nil ->
-        "anonymous#{universal_note(card)}, uptie #{inspect(card.uptie)}"
+        "anonymous#{universal_note(card)}, uptie #{inspect(card.uptie)}#{mark_note(card)}"
 
       id ->
-        "#{card.name} (#{card.sinner}) tier #{Tiers.name(tiers, id)} uptie #{inspect(card.uptie)}#{universal_note(card)} score #{Float.round(card.score * 100, 1)}%"
+        "#{card.name} (#{card.sinner}) tier #{Tiers.name(tiers, id)} uptie #{inspect(card.uptie)}#{universal_note(card)} score #{Float.round(card.score * 100, 1)}%#{mark_note(card)}"
     end
   end
+
+  defp mark_note(%{mark: nil, label_x: label_x}), do: " [label x #{label_x}, no mark]"
+  defp mark_note(%{mark: mark, mark_x: mark_x, label_x: label_x}), do: " [label x #{label_x}, mark #{mark} at x #{mark_x}]"
 
   defp apply_pick(ctx, %{card: card, action: :take, replaced: replaced, value: value}, _tiers) do
     Memory.event(
@@ -333,27 +336,17 @@ defmodule StarlightBot.Schemacraft.Rewards do
     region = IO.region(:sc_reward_idego_scan_area) || @idego_scan_fallback
     results = scan_for(region, System.monotonic_time(:millisecond) + @idego_scan_ms, [])
 
-    id_labels
-    |> Enum.with_index()
-    |> Enum.map(fn {{label, universal?}, index} ->
+    indexed = id_labels |> Enum.with_index() |> Enum.map(fn {{label, universal?}, index} -> {index, label, universal?} end)
+    centers = for {index, label, _universal?} <- indexed, do: {index, IO.center(label)}
+
+    marks_by_card = claim(marks, centers, fn {_n, rect} -> IO.center(rect) end, fn _label, _item -> true end)
+    results_by_card = claim(results, centers, fn r -> IO.center(r.rect) end, fn {_lx, ly}, {_rx, ry} -> ry > ly end)
+
+    Enum.map(indexed, fn {index, label, universal?} ->
       {lx, ly} = IO.center(label)
-
-      mark =
-        marks
-        |> Enum.filter(fn {_n, rect} ->
-          {mx, _} = IO.center(rect)
-          abs(mx - lx) <= @label_dx
-        end)
-        |> Enum.map(&elem(&1, 0))
-        |> Enum.max(fn -> nil end)
-
-      best =
-        results
-        |> Enum.filter(fn r ->
-          {rx, ry} = IO.center(r.rect)
-          ry > ly and abs(rx - lx) <= @label_dx
-        end)
-        |> Enum.max_by(& &1.score, fn -> nil end)
+      mark = marks_by_card |> Map.get(index, []) |> Enum.max_by(&elem(&1, 0), fn -> nil end)
+      best = results_by_card |> Map.get(index, []) |> Enum.max_by(& &1.score, fn -> nil end)
+      mark_n = mark && elem(mark, 0)
 
       %{
         index: index,
@@ -363,9 +356,29 @@ defmodule StarlightBot.Schemacraft.Rewards do
         sinner: best && best.profile.sinner,
         name: best && (best.profile.name_en || best.profile.name),
         score: best && best.score,
-        uptie: card_uptie(mark, best),
+        uptie: card_uptie(mark_n, best),
+        mark: mark_n,
+        mark_x: mark && mark |> elem(1) |> IO.center() |> elem(0) |> round(),
+        label_x: round(lx),
         universal?: universal?
       }
+    end)
+  end
+
+  defp claim(items, centers, point, eligible?) do
+    Enum.reduce(items, %{}, fn item, acc ->
+      {ix, iy} = point.(item)
+
+      candidates = for {index, {lx, ly}} <- centers, eligible?.({lx, ly}, {ix, iy}), abs(ix - lx) <= @label_dx, do: {abs(ix - lx), index}
+
+      case candidates do
+        [] ->
+          acc
+
+        _ ->
+          {_distance, index} = Enum.min(candidates)
+          Map.update(acc, index, [item], &[item | &1])
+      end
     end)
   end
 
