@@ -24,6 +24,7 @@ defmodule StarlightBot.Navigation.Transition do
     | {:click, atom(), keyword()}
     | {:move_to, atom()}
     | {:premove, atom()}
+    | {:premove, atom(), keyword()}
     | {:drag, atom(), number(), number(), pos_integer() | nil}
     | {:scroll, number(), number()}
     | {:key, atom()}

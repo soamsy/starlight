@@ -16,6 +16,7 @@ defmodule StarlightBot.Schemacraft.Runner do
   @failure_retries 5
   @failure_recheck_poll_ms 500
   @battle_poll_ms 2_000
+  @battle_wander_ms 5_000..10_000
   @exit_door_wait_ms 30_000
   @exit_home_wait_ms 15_000
   @battle_outcome_poll_ms 250
@@ -321,7 +322,7 @@ defmodule StarlightBot.Schemacraft.Runner do
     Memory.unlock_floor_bump(ctx)
     Memory.update(ctx, fn state -> %{state | next_battle: :normal} end)
     Memory.event(ctx, :info, "battle started (floor #{Memory.current_floor(ctx)}), waiting for it to finish")
-    IO.premove(ctx, :battle_safe_click_spot)
+    IO.premove(ctx, :battle_safe_click_spot, wander_ms: Enum.random(@battle_wander_ms))
     started = System.monotonic_time(:millisecond)
     wait_battle(ctx, started)
   end

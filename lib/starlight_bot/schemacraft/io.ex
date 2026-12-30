@@ -117,19 +117,19 @@ defmodule StarlightBot.Schemacraft.IO do
     end
   end
 
-  def move(ctx, hook) do
+  def premove(ctx, hook, opts) do
     hold_while_paused(ctx)
 
-    case Engine.act([DSL.move_to(hook)], ctx) do
+    case Engine.act([DSL.premove(hook, opts)], ctx) do
       {:ok, _} -> :ok
       {:error, _} = error -> error
     end
   end
 
-  def premove(ctx, hook) do
+  def move(ctx, hook) do
     hold_while_paused(ctx)
 
-    case Engine.act([DSL.premove(hook)], ctx) do
+    case Engine.act([DSL.move_to(hook)], ctx) do
       {:ok, _} -> :ok
       {:error, _} = error -> error
     end

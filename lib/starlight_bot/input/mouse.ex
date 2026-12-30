@@ -38,8 +38,8 @@ defmodule StarlightBot.Input.Mouse do
     GenServer.call(__MODULE__, {:dwell, ms, opts}, ms + 5_000)
   end
 
-  def premove(x, y, within) do
-    GenServer.cast(__MODULE__, {:premove, x, y, within})
+  def premove(x, y, within, opts \\ []) do
+    GenServer.cast(__MODULE__, {:premove, x, y, within, opts})
   end
 
   def idle do
@@ -206,7 +206,7 @@ defmodule StarlightBot.Input.Mouse do
   end
 
   @impl true
-  def handle_cast({:premove, x, y, within}, state) do
+  def handle_cast({:premove, x, y, within, opts}, state) do
     cond do
       MapSet.size(state.held) > 0 ->
         LogStore.append(:step, "premove skipped: mouse button held")
@@ -216,7 +216,7 @@ defmodule StarlightBot.Input.Mouse do
         {:noreply, state}
 
       true ->
-        {:noreply, state |> halt_premove() |> start_premove(x, y, within)}
+        {:noreply, state |> halt_premove() |> start_premove(x, y, within, opts)}
     end
   end
 
@@ -289,10 +289,10 @@ defmodule StarlightBot.Input.Mouse do
     {lx, ly, _} = pm.last
     now = System.monotonic_time(:millisecond)
     send(self(), {:wander_tick, pm.ref})
-    %{pm | wander: Wander.new(pm.area, {lx, ly}, wander_opts()), wander_until: now + @wander_max_ms, focus_at: now, prev: nil, last: {lx, ly, now}}
+    %{pm | wander: Wander.new(pm.area, {lx, ly}, wander_opts()), wander_until: now + Map.get(pm, :wander_ms, @wander_max_ms), focus_at: now, prev: nil, last: {lx, ly, now}}
   end
 
-  defp start_premove(state, tx, ty, within) do
+  defp start_premove(state, tx, ty, within, opts) do
     state = sync(state)
     {fx, fy} = start_pos(state)
 
@@ -310,7 +310,8 @@ defmodule StarlightBot.Input.Mouse do
           )
 
     area = Wander.area(within, Capture.window_rect())
-    begin_premove(state, {tx, ty}, within, waypoints, {fx * 1.0, fy * 1.0}, area, :premove)
+    state = begin_premove(state, {tx, ty}, within, waypoints, {fx * 1.0, fy * 1.0}, area, :premove)
+    %{state | premove: Map.put(state.premove, :wander_ms, Keyword.get(opts, :wander_ms, @wander_max_ms))}
   end
 
   defp start_idle(state) do

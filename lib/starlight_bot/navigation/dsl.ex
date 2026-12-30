@@ -92,6 +92,8 @@ defmodule StarlightBot.Navigation.DSL do
   def move_to(hook) when is_atom(hook), do: {:move_to, hook}
 
   def premove(hook) when is_atom(hook), do: {:premove, hook}
+  def premove(hook, []) when is_atom(hook), do: {:premove, hook}
+  def premove(hook, opts) when is_atom(hook) and is_list(opts), do: {:premove, hook, opts}
 
   def drag(hook, dx, dy, duration_ms \\ nil)
       when is_atom(hook) and is_number(dx) and is_number(dy) do

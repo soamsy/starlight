@@ -809,13 +809,15 @@ defmodule StarlightBot.Navigation.Machine do
     end
   end
 
-  defp execute_step({:premove, hook_atom}, last_frame, ctx) do
+  defp execute_step({:premove, hook_atom}, last_frame, ctx), do: execute_step({:premove, hook_atom, []}, last_frame, ctx)
+
+  defp execute_step({:premove, hook_atom, opts}, last_frame, ctx) do
     with true <- Premove.enabled?(),
          {:ok, region} <- resolve_target_region(hook_atom, last_frame),
          {:ok, {sx, sy}} <- Runner.to_screen_point(sample_target_point(region)),
          {:ok, box} <- to_screen_box(target_box(region)) do
       Ctx.log(ctx, :step, "premove → #{hook_atom}")
-      Mouse.premove(sx, sy, box)
+      Mouse.premove(sx, sy, box, opts)
     else
       false -> :ok
       {:error, reason} -> Ctx.log(ctx, :step, "premove #{hook_atom} skipped: #{inspect(reason)}")
@@ -977,6 +979,7 @@ defmodule StarlightBot.Navigation.Machine do
   defp next_target([{:click, hook, _opts} | _]), do: {:ok, hook}
   defp next_target([{:move_to, hook} | _]), do: {:ok, hook}
   defp next_target([{:premove, hook} | _]), do: {:ok, hook}
+  defp next_target([{:premove, hook, _opts} | _]), do: {:ok, hook}
   defp next_target([{:hold, _, _, _, _} | rest]), do: next_target(rest)
   defp next_target([{:drag, hook, _dx, _dy, _ms} | _]), do: {:ok, hook}
   defp next_target([{:retry_until, _spec, [_ | _] = steps, _, _, _} | rest]), do: next_target(steps ++ rest)
