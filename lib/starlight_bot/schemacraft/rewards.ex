@@ -628,10 +628,11 @@ defmodule StarlightBot.Schemacraft.Rewards do
         {:error, :no_identities_found_for_uptie}
 
       cards ->
-        Memory.reconcile_team(ctx, Enum.map(cards, & &1.result))
+        pairs = uptie_pairs(frame, cards)
+        Memory.reconcile_team(ctx, for({card, _before} <- pairs, do: card.result))
         Memory.event(ctx, :info, "schema clear uptie: #{length(cards)} identit(ies) offered")
 
-        candidates = uptie_markers(ctx, frame, cards)
+        candidates = Uptie.candidates(ctx, pairs, cards, "identity")
 
         ranked =
           Enum.sort_by(candidates, fn c ->
@@ -669,14 +670,13 @@ defmodule StarlightBot.Schemacraft.Rewards do
     {frame, cards}
   end
 
-  defp uptie_markers(ctx, frame, cards) do
+  defp uptie_pairs(frame, cards) do
     marks =
       for before <- 1..3,
           rect <- IO.rects(frame, :"sc_schema_clear_rewards_uptie_#{before}_#{before + 1}"),
           do: {before, rect}
 
-    pairs = for {before, rect} <- marks, card = card_above_marker(cards, rect), do: {card, before}
-    Uptie.candidates(ctx, pairs, cards, "identity")
+    for {before, rect} <- marks, card = card_above_marker(cards, rect), do: {card, before}
   end
 
   defp card_above_marker(cards, marker) do
@@ -689,8 +689,8 @@ defmodule StarlightBot.Schemacraft.Rewards do
     end)
     |> Enum.min_by(
       fn card ->
-        {cx, _cy} = IO.center(card.result.rect)
-        abs(cx - mx)
+        {cx, cy} = IO.center(card.result.rect)
+        abs(cx - mx) + (my - cy)
       end,
       fn -> nil end
     )
