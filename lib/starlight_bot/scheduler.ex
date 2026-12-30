@@ -6,6 +6,7 @@ defmodule StarlightBot.Scheduler do
   @topic "scheduler"
   @start_jitter_s 15 * 60
   @cancel_cooldown_s 3600
+  @startup_hold_ms 10_000
   @hold_hours ~w(1 2 4 8)
   @launch_modes ~w(none steam exe)
   @default_steam_app_id "1973530"
@@ -65,6 +66,15 @@ defmodule StarlightBot.Scheduler do
       end
   end
 
+  def mark_started, do: :persistent_term.put({__MODULE__, :started_at}, DateTime.utc_now())
+
+  defp startup_hold do
+    case :persistent_term.get({__MODULE__, :started_at}, nil) do
+      %DateTime{} = at -> {:startup, DateTime.add(at, @startup_hold_ms, :millisecond)}
+      nil -> nil
+    end
+  end
+
   def blocked(%DateTime{} = now \\ DateTime.utc_now()) do
     resume_at = stored_time("scheduler_resume_at")
 
@@ -78,7 +88,7 @@ defmodule StarlightBot.Scheduler do
         _ -> nil
       end
 
-    [hold, canceled]
+    [hold, canceled, startup_hold()]
     |> Enum.reject(&is_nil/1)
     |> Enum.filter(fn {_reason, until} -> DateTime.compare(until, now) == :gt end)
     |> Enum.max_by(fn {_reason, until} -> DateTime.to_unix(until) end, fn -> nil end)
@@ -154,6 +164,7 @@ defmodule StarlightBot.Scheduler do
   defp blocked_note(blocked), do: ". " <> upcase_first(blocked_reason(blocked))
 
   def blocked_reason({:hold, until}), do: "you paused the schedulers until #{clock12(to_local(until))}"
+  def blocked_reason({:startup, until}), do: "starlight just started, holding the schedulers until #{clock12(to_local(until))}"
   def blocked_reason({:canceled, until}), do: "a run was canceled recently, waiting until #{clock12(to_local(until))}"
 
   defp upcase_first(<<first::utf8, rest::binary>>), do: String.upcase(<<first::utf8>>) <> rest

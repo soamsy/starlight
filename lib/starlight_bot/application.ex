@@ -56,6 +56,8 @@ defmodule StarlightBot.Application do
 
   defp hardware_children do
     if Application.get_env(:starlight_bot, :start_hardware?, true) do
+      StarlightBot.Scheduler.mark_started()
+
       [
         {StarlightBot.Vision.Capture, []},
         {StarlightBot.Vision.FrameHistory, []},
