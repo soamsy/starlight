@@ -99,7 +99,7 @@ defmodule StarlightBotWeb.Components.SchemacraftPanel do
 
         <div class="flex flex-col gap-1 min-w-0">
           <span class="text-[11px] font-semibold text-base-content/50 uppercase">Map (dante {inspect(@sc.graph.dante)})</span>
-          <.map_grid graph={@sc.graph} />
+          <.map_grid graph={@sc.graph} entering={@sc.pending_cell} />
         </div>
       </div>
     </div>
@@ -107,9 +107,10 @@ defmodule StarlightBotWeb.Components.SchemacraftPanel do
   end
 
   attr :graph, :map, required: true
+  attr :entering, :any, default: nil
 
   defp map_grid(assigns) do
-    cells = Map.keys(assigns.graph.nodes) ++ [assigns.graph.dante]
+    cells = Map.keys(assigns.graph.nodes) ++ [assigns.graph.dante] ++ List.wrap(assigns.entering)
     {xs, ys} = {Enum.map(cells, &elem(&1, 0)), Enum.map(cells, &elem(&1, 1))}
     {x0, x1, y0, y1} = {Enum.min(xs), Enum.max(xs), Enum.min(ys), Enum.max(ys)}
     assigns = assign(assigns, x0: x0, x1: x1, y0: y0, y1: y1, cols: x1 - x0 + 1)
@@ -118,7 +119,7 @@ defmodule StarlightBotWeb.Components.SchemacraftPanel do
     <div class="grid gap-0.5 w-fit" style={"grid-template-columns: repeat(#{@cols}, 1.1rem)"}>
       <%= for y <- @y0..@y1, x <- @x0..@x1 do %>
         <% kind = Map.get(@graph.nodes, {x, y}) %>
-        <div class={["tooltip tooltip-top hover:before:delay-1000 hover:after:delay-1000 size-[1.1rem] rounded-sm flex items-center justify-center", node_class(kind), {x, y} == @graph.dante && "ring-2 ring-primary"]} data-tip={node_label({x, y}, kind, @graph.dante)}>
+        <div class={["tooltip tooltip-top hover:before:delay-1000 hover:after:delay-1000 size-[1.1rem] rounded-sm flex items-center justify-center", node_class(kind), {x, y} == @graph.dante && "ring-2 ring-primary", {x, y} == @entering && "outline outline-2 outline-dashed outline-primary"]} data-tip={node_label({x, y}, kind, @graph.dante, @entering)}>
           <.icon :if={{x, y} == @graph.dante} name="lucide-filled-circle" class="size-2 text-primary" />
         </div>
       <% end %>
@@ -126,8 +127,9 @@ defmodule StarlightBotWeb.Components.SchemacraftPanel do
     """
   end
 
-  defp node_label(cell, _kind, cell), do: "Dante #{inspect(cell)}"
-  defp node_label(cell, kind, _dante), do: "#{kind_name(kind)} #{inspect(cell)}"
+  defp node_label(cell, _kind, cell, _entering), do: "Dante #{inspect(cell)}"
+  defp node_label(cell, kind, _dante, cell), do: "Entering #{kind_name(kind)} #{inspect(cell)}"
+  defp node_label(cell, kind, _dante, _entering), do: "#{kind_name(kind)} #{inspect(cell)}"
 
   defp kind_name(nil), do: "Unseen"
   defp kind_name(:clear), do: "Visited"
