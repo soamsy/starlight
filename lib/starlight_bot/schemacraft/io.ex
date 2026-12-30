@@ -15,6 +15,7 @@ defmodule StarlightBot.Schemacraft.IO do
   @find_tries 3
   @find_settle_ms 700
   @drag_release_hold_ms 500
+  @drag_duration_ms 400
 
   def frame do
     case Capture.grab_frame() do
@@ -141,7 +142,7 @@ defmodule StarlightBot.Schemacraft.IO do
 
     with {:ok, start} <- Runner.to_screen_point(from),
          {:ok, stop} <- Runner.to_screen_point(to) do
-      Mouse.drag(start, stop, release_settle_ms: @drag_release_hold_ms, release_jitter_px: 0)
+      Mouse.drag(start, stop, duration_ms: @drag_duration_ms, release_settle_ms: @drag_release_hold_ms, release_jitter_px: 0)
       :ok
     end
   end
