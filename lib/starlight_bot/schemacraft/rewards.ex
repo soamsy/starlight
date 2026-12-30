@@ -615,7 +615,7 @@ defmodule StarlightBot.Schemacraft.Rewards do
         {:error, :no_identities_found_for_uptie}
 
       cards ->
-        Memory.sync_team(ctx, Enum.map(cards, &Memory.entry_from_result(&1.result)))
+        Memory.reconcile_team(ctx, Enum.map(cards, & &1.result))
         Memory.event(ctx, :info, "schema clear uptie: #{length(cards)} identit(ies) offered")
 
         candidates = uptie_markers(ctx, frame, cards)
