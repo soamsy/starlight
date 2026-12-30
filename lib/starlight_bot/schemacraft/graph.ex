@@ -6,7 +6,7 @@ defmodule StarlightBot.Schemacraft.Graph do
   @stuck_limit 3
   @outbound_skips 1
 
-  def new, do: %{nodes: %{}, dante: {0, 0}, blocked: MapSet.new(), dead: MapSet.new(), refusals: %{}, streak: nil, wipes: 0, sealed: MapSet.new()}
+  def new, do: %{nodes: %{}, dante: {0, 0}, blocked: MapSet.new(), dead: MapSet.new(), refusals: %{}, streak: nil, wipes: 0, sealed: MapSet.new(), panned: MapSet.new()}
 
   def next_floor(graph, entered_from) do
     {ox, oy} = entered_from || graph.dante
@@ -70,7 +70,7 @@ defmodule StarlightBot.Schemacraft.Graph do
       {%{graph | nodes: nodes}, :merged}
     else
       nodes = Map.new(seen)
-      {%{graph | nodes: nodes, blocked: MapSet.new(), wipes: graph.wipes + 1}, {:wiped, conflicts}}
+      {%{graph | nodes: nodes, blocked: MapSet.new(), panned: MapSet.new(), wipes: graph.wipes + 1}, {:wiped, conflicts}}
     end
   end
 
@@ -78,6 +78,10 @@ defmodule StarlightBot.Schemacraft.Graph do
   defp contradicts?(:clear, _kind), do: false
   defp contradicts?(_known, :clear), do: false
   defp contradicts?(known, kind), do: known != kind
+
+  def panned?(graph, direction), do: MapSet.member?(graph.panned, {graph.dante, direction})
+
+  def mark_panned(graph, direction), do: %{graph | panned: MapSet.put(graph.panned, {graph.dante, direction})}
 
   def visit(graph, cell), do: %{graph | nodes: Map.put(graph.nodes, cell, :clear), dante: cell}
 

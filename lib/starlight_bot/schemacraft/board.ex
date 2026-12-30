@@ -1,7 +1,7 @@
 defmodule StarlightBot.Schemacraft.Board do
   alias StarlightBot.Navigation.DSL
   alias StarlightBot.SinnerProfiles
-  alias StarlightBot.Schemacraft.{Graph, IO, Memory, Tiers, Trace, Uptie}
+  alias StarlightBot.Schemacraft.{Graph, IO, Memory, Pan, Tiers, Trace, Uptie}
 
   @node_hooks [
     {:sc_graph_node_clear, :clear},
@@ -18,6 +18,9 @@ defmodule StarlightBot.Schemacraft.Board do
   @roll_hooks for n <- 1..6, do: {n, :"sc_graph_roll_#{n}"}
   @roll_tries 8
   @dante_tries 8
+  @pan_dante_tries 4
+  @pan_settle_ms 700
+  @pans_per_turn 8
   @universal_use_limit 12
   @exchange_limit 5
   @exchanger_settle_ms 3_000
@@ -33,8 +36,9 @@ defmodule StarlightBot.Schemacraft.Board do
     arrive(ctx)
 
     with :ok <- roll_if_needed(ctx),
-         {:ok, frame, dante_rect, matches} <- await_dante(ctx) do
-      survey_and_move(ctx, frame, dante_rect, matches)
+         {:ok, view} <- await_view(ctx, @dante_tries, @pans_per_turn),
+         {:ok, view} <- goto_view(ctx, view, :none) do
+      survey_and_move(ctx, view)
     end
   end
 
@@ -75,7 +79,7 @@ defmodule StarlightBot.Schemacraft.Board do
 
       with :ok <- IO.click_until_gone(ctx, :sc_graph_no_rolls_yet, tries: @roll_tries, every: 700) do
         IO.sleep(400)
-        IO.move(ctx, :sc_graph_safe_hover_area)
+        IO.move_point(ctx, Pan.anchor(IO.center(IO.region(:sc_graph_dante))))
         Memory.update(ctx, fn state -> %{state | rolls_used: state.rolls_used + 1, graph: Graph.unblock_all(state.graph)} end)
         IO.sleep(600)
         :ok
@@ -85,56 +89,155 @@ defmodule StarlightBot.Schemacraft.Board do
     end
   end
 
-  defp await_dante(ctx, tries \\ @dante_tries) do
+  defp await_view(ctx, tries, pans_left) do
     frame = IO.frame()
     matches = IO.rects_batch(frame, [:sc_graph_dante | Enum.map(@node_hooks, &elem(&1, 0))])
 
     case matches[:sc_graph_dante] do
       [rect | _] ->
-        {:ok, frame, rect, matches}
+        center = Graph.center(rect)
+        home = IO.center(IO.region(:sc_graph_dante))
+        {_dx, dy} = Pan.displacement(center, home)
+        {:ok, %{frame: frame, center: center, matches: matches, state: Pan.classify(center, home), dy: dy, pans_left: pans_left}}
 
       _ when tries > 0 ->
         IO.sleep(500)
-        await_dante(ctx, tries - 1)
+        await_view(ctx, tries - 1, pans_left)
 
       _ ->
         {:error, :dante_not_found_on_map}
     end
   end
 
-  defp survey_and_move(ctx, frame, dante_rect, matches) do
-    mem = Memory.get(ctx)
-    dante_center = Graph.center(dante_rect)
-    roll = read_roll(frame)
+  defp goto_view(_ctx, %{state: state} = view, state), do: {:ok, view}
+  defp goto_view(_ctx, %{pans_left: 0} = view, _target), do: {:ok, view}
 
-    found =
-      for {hook, kind} <- @node_hooks, rect <- Map.get(matches, hook, []) do
-        center = Graph.center(rect)
-        {Graph.cell_for(center, dante_center, mem.graph.dante), kind, rect}
+  defp goto_view(ctx, view, target) do
+    with {:ok, next} <- pan(ctx, view, Pan.direction(view.state, target)) do
+      if next.state == view.state and next.pans_left > 0 do
+        {:ok, next}
+      else
+        goto_view(ctx, next, target)
       end
-      |> Enum.reject(fn {cell, _kind, _rect} -> cell == mem.graph.dante end)
+    end
+  end
 
-    detections = Enum.map(found, fn {cell, kind, _rect} -> {cell, kind} end)
-    {graph, outcome} = Graph.observe(mem.graph, detections)
+  defp pan(ctx, view, direction) do
+    sign = Memory.get(ctx).pan_sign
+    {from, to} = Pan.drag(view.center, direction, sign)
+    Memory.event(ctx, :info, "panning #{direction} from the #{view.state} view")
+
+    with :ok <- IO.drag_points(ctx, from, to) do
+      IO.sleep(@pan_settle_ms)
+
+      case await_view(ctx, @pan_dante_tries, view.pans_left - 1) do
+        {:ok, next} ->
+          note_pan(ctx, view, next, direction, sign)
+          {:ok, next}
+
+        {:error, :dante_not_found_on_map} ->
+          restore_view(ctx)
+      end
+    end
+  end
+
+  defp note_pan(ctx, view, next, direction, sign) do
+    moved = next.dy - view.dy
+    Trace.note(ctx, "pan", %{direction: direction, from: view.state, to: next.state, moved: round(moved)})
+
+    cond do
+      Pan.moved_the_wrong_way?(direction, moved) ->
+        Memory.put(ctx, :pan_sign, -sign)
+        Memory.event(ctx, :info, "panning #{direction} moved the map the other way (#{round(moved)}px), flipping the drag direction")
+
+      Pan.did_not_move?(moved) ->
+        Memory.event(ctx, :info, "panning #{direction} did not move the map")
+
+      true ->
+        Memory.event(ctx, :info, "panned #{direction} by #{round(moved)}px, now in the #{next.state} view")
+    end
+  end
+
+  defp restore_view(ctx) do
+    Memory.event(ctx, :error, "dante left the screen after panning, restoring the view through the team loadout")
+
+    with :ok <- IO.click(ctx, :sc_graph_team_loadout),
+         :ok <- close_loadout(ctx) do
+      await_view(ctx, @dante_tries, 0)
+    end
+  end
+
+  defp survey(ctx, view) do
+    mem = Memory.get(ctx)
+    found = found_nodes(view, mem.graph.dante)
+    {graph, outcome} = Graph.observe(mem.graph, Enum.map(found, fn {cell, kind, _rect} -> {cell, kind} end))
 
     case outcome do
       :merged -> :ok
       {:wiped, conflicts} -> Memory.event(ctx, :error, "map memory contradicted what is on screen (#{inspect(conflicts)}), wiped and rebuilt from this view")
     end
 
-    {graph, stuck} = Graph.guard(graph, mem.floor, mem.rolls_used)
-    if stuck, do: Memory.event(ctx, :error, "kept heading for #{inspect(stuck)} without getting anywhere, writing it off")
+    Memory.update(ctx, fn state -> %{state | graph: graph} end)
+    found
+  end
 
-    Memory.update(ctx, fn state -> %{state | graph: graph, roll: roll} end)
-    log_survey(ctx, graph, roll, mem)
+  defp found_nodes(view, dante_cell) do
+    for {hook, kind} <- @node_hooks, rect <- Map.get(view.matches, hook, []) do
+      {Graph.cell_for(Graph.center(rect), view.center, dante_cell), kind, rect}
+    end
+    |> Enum.reject(fn {cell, _kind, _rect} -> cell == dante_cell end)
+  end
 
-    {cell, mode, reason} = Graph.pick(graph, mem.floor, mem.rolls_used, roll)
-    Memory.event(ctx, :info, "map decision (floor #{mem.floor}, roll #{inspect(roll)}, #{mode}): #{reason}")
-    Trace.step(ctx, Graph.explain(graph, mem.floor, mem.rolls_used, roll))
+  defp explore_pans(ctx, %{state: :none} = view) do
+    flagged =
+      for {direction, hook} <- [up: :sc_graph_possible_top_nodes, down: :sc_graph_possible_bottom_nodes],
+          IO.visible_in?(view.frame, hook),
+          do: direction
 
-    case cell do
-      nil -> {:error, {:no_reachable_node, graph.dante, roll}}
-      cell -> enter_node(ctx, cell, Map.get(graph.nodes, cell), found, dante_center, graph)
+    Enum.reduce_while(flagged, {:ok, view}, fn direction, {:ok, view} ->
+      if not Graph.panned?(Memory.get(ctx).graph, direction) do
+        Memory.event(ctx, :info, "possible #{if direction == :up, do: "top", else: "bottom"} nodes off screen, panning to look")
+        Memory.update(ctx, fn state -> %{state | graph: Graph.mark_panned(state.graph, direction)} end)
+
+        case goto_view(ctx, view, direction) do
+          {:ok, %{state: ^direction} = panned} ->
+            survey(ctx, panned)
+            {:cont, {:ok, panned}}
+
+          {:ok, other} ->
+            {:cont, {:ok, other}}
+
+          error ->
+            {:halt, error}
+        end
+      else
+        {:cont, {:ok, view}}
+      end
+    end)
+  end
+
+  defp explore_pans(_ctx, view), do: {:ok, view}
+
+  defp survey_and_move(ctx, view) do
+    roll = read_roll(view.frame)
+    survey(ctx, view)
+
+    with {:ok, view} <- explore_pans(ctx, view) do
+      mem = Memory.get(ctx)
+      {graph, stuck} = Graph.guard(mem.graph, mem.floor, mem.rolls_used)
+      if stuck, do: Memory.event(ctx, :error, "kept heading for #{inspect(stuck)} without getting anywhere, writing it off")
+
+      Memory.update(ctx, fn state -> %{state | graph: graph, roll: roll} end)
+      log_survey(ctx, graph, roll, mem)
+
+      {cell, mode, reason} = Graph.pick(graph, mem.floor, mem.rolls_used, roll)
+      Memory.event(ctx, :info, "map decision (floor #{mem.floor}, roll #{inspect(roll)}, #{mode}): #{reason}")
+      Trace.step(ctx, Graph.explain(graph, mem.floor, mem.rolls_used, roll))
+
+      case cell do
+        nil -> {:error, {:no_reachable_node, graph.dante, roll}}
+        cell -> approach_node(ctx, view, cell, Map.get(graph.nodes, cell), graph)
+      end
     end
   end
 
@@ -147,13 +250,43 @@ defmodule StarlightBot.Schemacraft.Board do
     Enum.find_value(@roll_hooks, fn {n, hook} -> if IO.visible_in?(frame, hook), do: n end)
   end
 
-  defp enter_node(ctx, cell, kind, found, dante_center, graph) do
-    point =
-      case Enum.find(found, fn {c, _k, _r} -> c == cell end) do
-        {_, _, rect} -> Graph.center(rect)
-        nil -> Graph.screen_point(cell, dante_center, graph.dante)
-      end
+  defp approach_node(ctx, view, cell, kind, graph) do
+    state = Pan.view_for(node_point(view, cell, graph), view.state, view.dy)
 
+    cond do
+      state == nil ->
+        write_off(ctx, cell, "is not visible from any panned view")
+
+      state == view.state ->
+        enter_node(ctx, cell, kind, node_point(view, cell, graph))
+
+      true ->
+        Memory.event(ctx, :info, "cell #{inspect(cell)} is only visible in the #{state} view, panning there")
+
+        with {:ok, view} <- goto_view(ctx, view, state) do
+          point = node_point(view, cell, graph)
+
+          if Pan.clickable?(point),
+            do: enter_node(ctx, cell, kind, point),
+            else: write_off(ctx, cell, "could not be brought on screen")
+        end
+    end
+  end
+
+  defp node_point(view, cell, graph) do
+    case Enum.find(found_nodes(view, graph.dante), fn {c, _kind, _rect} -> c == cell end) do
+      {_, _, rect} -> Graph.center(rect)
+      nil -> Graph.screen_point(cell, view.center, graph.dante)
+    end
+  end
+
+  defp write_off(ctx, cell, why) do
+    Memory.event(ctx, :info, "cell #{inspect(cell)} #{why}, treating it as unreachable this roll")
+    Memory.update(ctx, fn state -> %{state | graph: Graph.block(state.graph, cell)} end)
+    :ok
+  end
+
+  defp enter_node(ctx, cell, kind, point) do
     Memory.event(ctx, :info, "clicking #{kind} node at cell #{inspect(cell)}")
 
     case click_and_confirm(ctx, point, 2) do

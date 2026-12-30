@@ -19,6 +19,7 @@ defmodule StarlightBot.Schemacraft.Memory do
       graph: Graph.new(),
       rolls_used: 0,
       roll: nil,
+      pan_sign: 1,
       pending_cell: nil,
       next_battle: :normal,
       floor_bump_locked?: false,

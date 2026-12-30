@@ -186,7 +186,7 @@ defmodule StarlightBot.Input.Mouse do
     Native.button_event(@btn_left, true)
     hover(Keyword.get(opts, :mouse_down_settle_ms, @mouse_down_settle_ms), {fx, fy})
     {final_state, _} = execute_move(new_state, tx, ty, [duration_override: Keyword.get(opts, :duration_ms)])
-    pos = hover(Keyword.get(opts, :release_settle_ms, @release_settle_ms), {tx, ty})
+    pos = Dwell.run(Keyword.get(opts, :release_settle_ms, @release_settle_ms), {tx, ty}, Keyword.get(opts, :release_jitter_px, @dwell_jitter_px), &step/2)
     Native.button_event(@btn_left, false)
     {:reply, :ok, %{final_state | current_pos: pos}}
   end

@@ -14,6 +14,7 @@ defmodule StarlightBot.Schemacraft.IO do
   @gone_wait_ms 6_000
   @find_tries 3
   @find_settle_ms 700
+  @drag_release_hold_ms 500
 
   def frame do
     case Capture.grab_frame() do
@@ -123,6 +124,25 @@ defmodule StarlightBot.Schemacraft.IO do
     case Engine.act([DSL.premove(hook, opts)], ctx) do
       {:ok, _} -> :ok
       {:error, _} = error -> error
+    end
+  end
+
+  def move_point(ctx, point) do
+    hold_while_paused(ctx)
+
+    with {:ok, {sx, sy}} <- Runner.to_screen_point(point) do
+      Mouse.move_to(sx, sy)
+      :ok
+    end
+  end
+
+  def drag_points(ctx, from, to) do
+    hold_while_paused(ctx)
+
+    with {:ok, start} <- Runner.to_screen_point(from),
+         {:ok, stop} <- Runner.to_screen_point(to) do
+      Mouse.drag(start, stop, release_settle_ms: @drag_release_hold_ms, release_jitter_px: 0)
+      :ok
     end
   end
 
