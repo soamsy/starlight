@@ -33,7 +33,6 @@ defmodule StarlightBot.Schemacraft.Board do
   def graph_turn(ctx) do
     Memory.stage(ctx, "on the schema map")
     Memory.retry_cleared(ctx)
-    sync_floor(ctx)
     arrive(ctx)
 
     with :ok <- roll_if_needed(ctx),
@@ -43,8 +42,7 @@ defmodule StarlightBot.Schemacraft.Board do
     end
   end
 
-  defp sync_floor(ctx) do
-    frame = IO.frame()
+  defp sync_floor(ctx, frame) do
     seen = for {n, hook} <- @floor_hooks, IO.visible_in?(frame, hook), do: n
     current = Memory.current_floor(ctx)
 
@@ -236,6 +234,7 @@ defmodule StarlightBot.Schemacraft.Board do
 
   defp survey_and_move(ctx, view) do
     roll = read_roll(view.frame)
+    sync_floor(ctx, view.frame)
     survey(ctx, view)
 
     with {:ok, view} <- explore_pans(ctx, view) do
