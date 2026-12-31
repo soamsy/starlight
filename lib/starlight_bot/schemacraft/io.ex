@@ -176,6 +176,16 @@ defmodule StarlightBot.Schemacraft.IO do
     end
   end
 
+  def holding_click(fun) do
+    Mouse.mouse_down()
+
+    try do
+      fun.()
+    after
+      Mouse.mouse_up()
+    end
+  end
+
   def hold_while_paused(ctx) do
     if Ctx.pause_requested?(ctx) do
       Ctx.log(ctx, :info, "paused, waiting for resume")

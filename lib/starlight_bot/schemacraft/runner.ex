@@ -340,7 +340,9 @@ defmodule StarlightBot.Schemacraft.Runner do
         wait_battle(ctx, started)
 
       true ->
-        case await_battle_outcome(System.monotonic_time(:millisecond) + @battle_animation_grace_ms) do
+        deadline = System.monotonic_time(:millisecond) + @battle_animation_grace_ms
+
+        case IO.holding_click(fn -> await_battle_outcome(deadline) end) do
           :resumed ->
             wait_battle(ctx, started)
 
