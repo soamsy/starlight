@@ -322,6 +322,11 @@
       <span class="text-[10px] font-normal leading-tight text-center">Linux Checks</span>
     </.link>
     <% end %>
+    <.link navigate={~p"/tier-list"}
+           class={"btn btn-sm h-auto w-20 flex-col gap-0.5 py-1.5 " <> if(@page == :tier_list, do: "btn-primary", else: "btn-ghost text-base-content/50")}>
+      <.icon name="lucide-trophy" class="size-4 lg:size-5" />
+      <span class="text-[10px] font-normal leading-tight text-center">Tier List</span>
+    </.link>
     <%= if StarlightBot.Data.authoring?() do %>
     <.link navigate={~p"/gift-inspector"}
            class={"btn btn-sm h-auto w-20 flex-col gap-0.5 py-1.5 " <> if(@page == :gift_inspector, do: "btn-primary", else: "btn-ghost text-base-content/50")}>
@@ -332,11 +337,6 @@
            class={"btn btn-sm h-auto w-20 flex-col gap-0.5 py-1.5 " <> if(@page == :hd_scan, do: "btn-primary", else: "btn-ghost text-base-content/50")}>
       <.icon name="lucide-scan-face" class="size-4 lg:size-5" />
       <span class="text-[10px] font-normal leading-tight text-center">HD Scan</span>
-    </.link>
-    <.link navigate={~p"/tier-list"}
-           class={"btn btn-sm h-auto w-20 flex-col gap-0.5 py-1.5 " <> if(@page == :tier_list, do: "btn-primary", else: "btn-ghost text-base-content/50")}>
-      <.icon name="lucide-trophy" class="size-4 lg:size-5" />
-      <span class="text-[10px] font-normal leading-tight text-center">Tier List</span>
     </.link>
     <.link navigate={~p"/theme-packs"}
            class={"btn btn-sm h-auto w-20 flex-col gap-0.5 py-1.5 " <> if(@page == :theme_packs, do: "btn-primary", else: "btn-ghost text-base-content/50")}>
