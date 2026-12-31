@@ -37,7 +37,7 @@ defmodule StarlightBot.Schemacraft.Board do
     arrive(ctx)
 
     with :ok <- roll_if_needed(ctx),
-         {:ok, view} <- await_view(ctx, @dante_tries, @pans_per_turn),
+         {:ok, view} <- first_view(ctx),
          {:ok, view} <- goto_view(ctx, view, :none) do
       survey_and_move(ctx, view)
     end
@@ -87,6 +87,21 @@ defmodule StarlightBot.Schemacraft.Board do
       end
     else
       :ok
+    end
+  end
+
+  defp first_view(ctx) do
+    case await_view(ctx, @dante_tries, @pans_per_turn) do
+      {:error, :dante_not_found_on_map} ->
+        Memory.event(ctx, :error, "dante not found on the map, trying the team loadout to restore the view")
+
+        with :ok <- IO.click(ctx, :sc_graph_team_loadout),
+             :ok <- close_loadout(ctx) do
+          await_view(ctx, @dante_tries, @pans_per_turn)
+        end
+
+      result ->
+        result
     end
   end
 
