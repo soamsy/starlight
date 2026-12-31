@@ -421,7 +421,11 @@ fn geometry(located: &Located) -> Result<Geometry, NativeError> {
 pub fn rect(located: &Located) -> Result<(i32, i32, u32, u32), NativeError> {
     let g = geometry(located)?;
     let (cx, cy, cw, ch) = g.client;
-    let (ox, oy) = super::niri::window_origin(&title(&located.display, located.window).to_lowercase()).unwrap_or(g.origin);
+    let on_host = host_display_name().as_ref() == Some(&located.display.name);
+    let (ox, oy) = on_host
+        .then(|| super::niri::window_origin(&title(&located.display, located.window).to_lowercase()))
+        .flatten()
+        .unwrap_or(g.origin);
     Ok((ox + cx as i32, oy + cy as i32, cw, ch))
 }
 
