@@ -451,14 +451,24 @@ defmodule StarlightBot.Schemacraft.Board do
       Memory.event(ctx, :info, "#{label}: #{length(equipped)} equipped identit(ies) on the team")
 
       candidates = uptie_candidates(ctx, frame, equipped)
-      ranked = Enum.sort_by(candidates, &rank_key(&1, tiers))
+      known = Memory.get(ctx).sinners
+      ranked = Enum.sort_by(candidates, &rank_key(&1, tiers, known))
       spec = [safe_area: :sc_respite_uptie_safe_area, ready: :sc_respite_uptie_confirm_ready, confirm: :sc_respite_uptie_confirm]
       Uptie.pick(ctx, ranked, tiers, label, spec, {leave_hook, 12_000}, consumes_slivers: leave_hook == :sc_respite_universal_slivers)
     end
   end
 
-  defp rank_key(%{result: %{profile: %{id: nil}}} = candidate, _tiers), do: {1, {0, 0}, -(candidate.before || 0)}
-  defp rank_key(candidate, tiers), do: {0, Tiers.uptie_key(tiers, candidate.result.profile.id, candidate.before), -candidate.result.score}
+  defp rank_key(candidate, tiers, known) do
+    id = candidate.result.profile.id || known_profile_id(known, candidate.sinner)
+    {if(id, do: 0, else: 1), Tiers.uptie_key(tiers, id, candidate.before), -candidate.result.score}
+  end
+
+  defp known_profile_id(known, sinner) do
+    case Enum.find(known, &(&1.sinner == sinner)) do
+      nil -> nil
+      member -> member.profile_id
+    end
+  end
 
   defp find_equipped(scan_region, anonymous?) do
     frame = IO.frame()

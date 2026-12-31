@@ -137,6 +137,7 @@ defmodule StarlightBot.Schemacraft.Memory do
     entry = entry_from_result(result)
 
     case Enum.find(known, &(&1.sinner == entry.sinner)) do
+      %{profile_id: id} = member when not is_nil(id) and is_nil(entry.profile_id) -> member
       %{profile_id: id, uptie: uptie} when is_integer(uptie) and (id == entry.profile_id or is_nil(id)) -> %{entry | uptie: uptie}
       _ -> entry
     end
