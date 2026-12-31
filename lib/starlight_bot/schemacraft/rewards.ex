@@ -309,10 +309,9 @@ defmodule StarlightBot.Schemacraft.Rewards do
   end
 
   defp raise_universal_uptie(cards, ctx) do
-    Enum.map(cards, fn
-      %{universal?: true, sinner: sinner} = card when sinner != nil ->
+    Enum.each(cards, fn
+      %{universal?: true, sinner: sinner} when sinner != nil ->
         member = Enum.find(Memory.get(ctx).sinners, &(&1.sinner == sinner))
-        owned = if member, do: max(member.uptie || 1, 3), else: nil
 
         if member && (member.uptie || 1) < 3 do
           Memory.set_uptie(ctx, sinner, 3)
@@ -324,14 +323,11 @@ defmodule StarlightBot.Schemacraft.Rewards do
           )
         end
 
-        %{card | uptie: owned || max(card.uptie || 1, 3)}
-
-      %{universal?: true} = card ->
-        %{card | uptie: max(card.uptie || 1, 3)}
-
-      card ->
-        card
+      _card ->
+        :ok
     end)
+
+    cards
   end
 
   defp identity_cards(id_labels, marks) do

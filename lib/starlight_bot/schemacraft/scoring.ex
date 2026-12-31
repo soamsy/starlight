@@ -96,7 +96,6 @@ defmodule StarlightBot.Schemacraft.Scoring do
     end
   end
 
-  defp take_value(_tiers, %{universal?: true}, _team, _floor), do: nil
   defp take_value(_tiers, %{profile_id: nil}, _team, _floor), do: nil
   defp take_value(tiers, card, team, floor), do: best_take(tiers, card, team, floor)
 

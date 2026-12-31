@@ -46,10 +46,28 @@ defmodule StarlightBot.Schemacraft.ScoringTest do
     assert pick.card.sinner == "outis"
   end
 
-  test "a universal sliver card is never taken, only slivered for universal points" do
+  test "a universal sliver card is evaluated for taking like any other card" do
     card = %{card(0, 1, "faust", 3) | universal?: true}
     [pick] = Scoring.choose_cards(@tiers, [card], [], 1, 1)
+    assert pick.action == :take
+  end
+
+  test "a universal sliver card that loses to slivers is slivered for universal points" do
+    team = [member(1, "faust", 2)]
+    card = %{card(0, 4, "faust", 3) | universal?: true}
+    [pick] = Scoring.choose_cards(@tiers, [card], team, 1, 1)
     assert {pick.action, pick.value} == {:sliver, 3}
+  end
+
+  test "when every universal card is slivered, the highest uptie wins" do
+    team = Enum.map(1..5, fn n -> member(1, "mate#{n}", 3) end)
+
+    cards =
+      for {uptie, index} <- Enum.with_index([1, 2, 3]),
+          do: %{card(index, 4, "mate#{index + 1}", uptie) | universal?: true}
+
+    [pick] = Scoring.choose_cards(@tiers, cards, team, 1, 1)
+    assert {pick.action, pick.card.uptie, pick.value} == {:sliver, 3, 3}
   end
 
   test "an open slot is taken over slivers" do
