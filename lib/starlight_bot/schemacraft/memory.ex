@@ -145,7 +145,8 @@ defmodule StarlightBot.Schemacraft.Memory do
 
   def clamp_floor(ctx, count) do
     floor = current_floor(ctx)
-    target = Scoring.floor_for_count(count, floor)
+    known_floor = Scoring.min_floor_for_count(length(get(ctx).sinners) - 1)
+    target = max(Scoring.floor_for_count(count, floor), known_floor)
 
     if target != floor do
       put(ctx, :floor, target)
