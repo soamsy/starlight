@@ -13,7 +13,7 @@ defmodule StarlightBot.Schemacraft.IO do
   @ready_wait_ms 1_500
   @gone_wait_ms 6_000
   @find_tries 3
-  @find_settle_ms 700
+  @find_settle_ms 1_200
   @drag_release_hold_ms 500
   @drag_duration_ms 400
 
