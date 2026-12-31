@@ -17,6 +17,7 @@ defmodule StarlightBot.Automation.Scripts.ThemePackSelector do
   @refresh_ready_poll_tries 20
   @max_refresh_attempts 10
   @drag_x_offsets [20, 60, 100]
+  @icon_to_pack_center_px 84
   @pull_y 480
   @drag_distance 520
   @drop_radius_px 20
@@ -428,8 +429,8 @@ defmodule StarlightBot.Automation.Scripts.ThemePackSelector do
          {:ok, frame, rect} <- scroll_to_pack(search_hook, scroll_plan(pane_packs), ctx),
          _ <- click_rect_center(frame, rect),
          :ok <- confirm_search(search_hook, @search_commit_retries, ctx),
-         {:ok, {x, _y, w, _h}} <- poll_replaced_pack(sleeve_hook, @search_pack_poll_tries),
-         :ok <- pull_replaced({x, w}, sleeve_hook, ctx) do
+         {:ok, span, pull_hook} <- locate_replaced(sleeve_hook, icon, ctx),
+         :ok <- pull_replaced(span, pull_hook, ctx) do
       RunMemory.add_visited_pack(ctx, pack.id)
       RunMemory.add_picked_pack(ctx, pack.name_en)
       Engine.goto(:theme_pack, exit_to, ctx)
@@ -685,6 +686,17 @@ defmodule StarlightBot.Automation.Scripts.ThemePackSelector do
       {:error, _} ->
         Mouse.dwell(@search_poll_every_ms)
         await_search_popup_closed(search_hook, tries_left - 1)
+    end
+  end
+
+  defp locate_replaced(sleeve_hook, {ix, _iy, iw, _ih}, ctx) do
+    case poll_replaced_pack(sleeve_hook, @search_pack_poll_tries) do
+      {:ok, {x, _y, w, _h}} ->
+        {:ok, {x, w}, sleeve_hook}
+
+      {:error, reason} ->
+        Ctx.log(ctx, :info, "theme pack selector: replaced pack not recognized (#{inspect(reason)}), pulling the searched slot by position")
+        {:ok, {ix + iw / 2 - @icon_to_pack_center_px, 0}, nil}
     end
   end
 
