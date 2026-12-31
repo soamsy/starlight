@@ -16,6 +16,10 @@ defmodule StarlightBot.Schemacraft.Runner do
   @failure_retries 5
   @failure_recheck_poll_ms 500
   @battle_poll_ms 2_000
+  @auto_ego_off_clicks 3
+  @auto_ego_off_wait_ms 3_000
+  @auto_ego_hover_offset_px 100
+  @auto_ego_hover_settle_ms 300
   @battle_wander_ms 5_000..10_000
   @exit_door_wait_ms 30_000
   @exit_home_wait_ms 15_000
@@ -327,7 +331,7 @@ defmodule StarlightBot.Schemacraft.Runner do
     wait_battle(ctx, started)
   end
 
-  defp wait_battle(ctx, started) do
+  defp wait_battle(ctx, started, off_clicks \\ @auto_ego_off_clicks) do
     IO.hold_while_paused(ctx)
     elapsed = System.monotonic_time(:millisecond) - started
 
@@ -336,15 +340,16 @@ defmodule StarlightBot.Schemacraft.Runner do
         {:error, :battle_over_15_minutes}
 
       IO.visible?(:sc_battle) ->
+        off_clicks = turn_auto_ego_off(ctx, off_clicks)
         Process.sleep(@battle_poll_ms)
-        wait_battle(ctx, started)
+        wait_battle(ctx, started, off_clicks)
 
       true ->
         deadline = System.monotonic_time(:millisecond) + @battle_animation_grace_ms
 
         case IO.holding_click(fn -> await_battle_outcome(deadline) end) do
           :resumed ->
-            wait_battle(ctx, started)
+            wait_battle(ctx, started, off_clicks)
 
           {:over, screen} ->
             finish_battle(ctx, elapsed, "now on #{screen}")
@@ -352,6 +357,37 @@ defmodule StarlightBot.Schemacraft.Runner do
           :timeout ->
             finish_battle(ctx, elapsed, "battle screen gone for #{div(@battle_animation_grace_ms, 1000)}s, handing back to relocalization")
         end
+    end
+  end
+
+  defp turn_auto_ego_off(ctx, off_clicks) do
+    if off_clicks > 0 and Memory.get(ctx).auto_ego in [:unneeded, :verify_off] and IO.visible?(:sc_battle_ego_auto_on) do
+      move_off_auto_ego(ctx)
+      IO.sleep(@auto_ego_hover_settle_ms)
+
+      if IO.visible?(:sc_battle_ego_auto_on) do
+        Memory.event(ctx, :info, "battle: auto ego is on and should be off, clicking it")
+        IO.click(ctx, :sc_battle_ego_auto_on)
+        move_off_auto_ego(ctx)
+
+        if IO.wait_gone(:sc_battle_ego_auto_on, @auto_ego_off_wait_ms) do
+          Memory.event(ctx, :info, "battle: auto ego is off")
+          Memory.put(ctx, :auto_ego, :unneeded)
+        end
+
+        off_clicks - 1
+      else
+        off_clicks
+      end
+    else
+      off_clicks
+    end
+  end
+
+  defp move_off_auto_ego(ctx) do
+    case IO.region(:sc_battle_ego_auto_on) do
+      {x, y, _w, h} -> IO.move_point(ctx, {x - @auto_ego_hover_offset_px, y + h / 2})
+      nil -> :ok
     end
   end
 
