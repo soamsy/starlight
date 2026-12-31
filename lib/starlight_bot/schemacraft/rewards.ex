@@ -154,7 +154,8 @@ defmodule StarlightBot.Schemacraft.Rewards do
       dismiss_replace_prompts(ctx)
     end)
 
-    picked_ego = Enum.take(ego_cards, need.ego)
+    ego_ranked = Enum.sort_by(ego_cards, &sliver_ego?(&1, ego_labels))
+    picked_ego = Enum.take(ego_ranked, need.ego)
 
     Enum.each(picked_ego, fn card ->
       click_ego(ctx, card, ego_labels)
@@ -172,7 +173,7 @@ defmodule StarlightBot.Schemacraft.Rewards do
           end
 
     ego_fallbacks =
-      for card <- ego_cards -- picked_ego,
+      for card <- ego_ranked -- picked_ego,
           do: fn ->
             click_ego(ctx, card, ego_labels)
             dismiss_replace_prompts(ctx)
@@ -292,16 +293,17 @@ defmodule StarlightBot.Schemacraft.Rewards do
   defp replaced_note(nil), do: ", into an open slot"
   defp replaced_note(replaced), do: ", replacing #{replaced.name}"
 
+  defp label_above?(label, card) do
+    {lx, ly} = IO.center(label)
+    {cx, cy} = IO.center(card)
+    ly < cy and abs(lx - cx) <= @label_dx
+  end
+
+  defp sliver_ego?(card, ego_labels), do: Enum.any?(ego_labels, &label_above?(&1, card))
+
   defp click_ego(ctx, card, ego_labels) do
     IO.click_rect(ctx, card)
-    {cx, cy} = IO.center(card)
-
-    above =
-      Enum.find(ego_labels, fn l ->
-        {lx, ly} = IO.center(l)
-        ly < cy and abs(lx - cx) <= @label_dx
-      end)
-
+    above = Enum.find(ego_labels, &label_above?(&1, card))
     if above, do: IO.click_rect(ctx, above)
     :ok
   end
