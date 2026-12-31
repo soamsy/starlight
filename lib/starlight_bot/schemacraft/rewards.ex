@@ -636,7 +636,7 @@ defmodule StarlightBot.Schemacraft.Rewards do
 
         ranked =
           Enum.sort_by(candidates, fn c ->
-            {Tiers.sort_key(tiers, c.result.profile.id), -c.result.score}
+            {Tiers.uptie_key(tiers, c.result.profile.id, c.before), -c.result.score}
           end)
 
         spec = [

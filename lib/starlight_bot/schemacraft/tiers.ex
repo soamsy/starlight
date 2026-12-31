@@ -1,6 +1,8 @@
 defmodule StarlightBot.Schemacraft.Tiers do
   alias StarlightBot.TierList
 
+  @uptie_2_3_bonus 2.5
+
   def load do
     tiers = TierList.tiers()
     ranks = tiers |> Enum.with_index() |> Map.new(fn {tier, index} -> {tier.id, {index, tier.name}} end)
@@ -28,6 +30,14 @@ defmodule StarlightBot.Schemacraft.Tiers do
       nil -> {unplaced, 0}
     end
   end
+
+  def uptie_key(tiers, profile_id, before) do
+    {rank, pos} = sort_key(tiers, profile_id)
+    {rank - uptie_bonus(before), pos}
+  end
+
+  defp uptie_bonus(2), do: @uptie_2_3_bonus
+  defp uptie_bonus(_before), do: 0
 
   def name(%{placed: placed}, profile_id) do
     case placed[profile_id] do

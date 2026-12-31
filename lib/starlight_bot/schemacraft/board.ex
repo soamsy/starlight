@@ -443,7 +443,7 @@ defmodule StarlightBot.Schemacraft.Board do
   end
 
   defp rank_key(%{result: %{profile: %{id: nil}}} = candidate, _tiers), do: {1, {0, 0}, -(candidate.before || 0)}
-  defp rank_key(candidate, tiers), do: {0, Tiers.sort_key(tiers, candidate.result.profile.id), -candidate.result.score}
+  defp rank_key(candidate, tiers), do: {0, Tiers.uptie_key(tiers, candidate.result.profile.id, candidate.before), -candidate.result.score}
 
   defp find_equipped(scan_region, anonymous?) do
     frame = IO.frame()
