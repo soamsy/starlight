@@ -22,6 +22,7 @@ defmodule StarlightBot.Schemacraft.Memory do
       pan_sign: 1,
       pending_cell: nil,
       next_battle: :normal,
+      auto_ego: :unneeded,
       floor_bump_locked?: false,
       pack: nil,
       pending_drops: [],
@@ -50,6 +51,15 @@ defmodule StarlightBot.Schemacraft.Memory do
   def put(ctx, key, value), do: update(ctx, &Map.put(&1, key, value))
 
   def stage(ctx, text), do: put(ctx, :stage, text)
+
+  def demand_auto_ego(ctx), do: put(ctx, :auto_ego, :needed)
+
+  def retry_cleared(ctx) do
+    update(ctx, fn
+      %{auto_ego: :needed} = state -> %{state | auto_ego: :verify_off}
+      state -> state
+    end)
+  end
 
   def event(ctx, kind, text) do
     Ctx.log(ctx, kind, text, tag: :decision)

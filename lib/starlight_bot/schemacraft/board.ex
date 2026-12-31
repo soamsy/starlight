@@ -32,6 +32,7 @@ defmodule StarlightBot.Schemacraft.Board do
 
   def graph_turn(ctx) do
     Memory.stage(ctx, "on the schema map")
+    Memory.retry_cleared(ctx)
     sync_floor(ctx)
     arrive(ctx)
 

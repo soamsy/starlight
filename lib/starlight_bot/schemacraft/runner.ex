@@ -384,6 +384,7 @@ defmodule StarlightBot.Schemacraft.Runner do
     Memory.event(ctx, :info, "battle lost, clicking retry")
     Trace.note(ctx, "battle_lost", %{})
     _ = IO.click(ctx, :sc_battle_report_retry)
+    Memory.demand_auto_ego(ctx)
 
     if IO.wait_gone(:sc_battle_report, @retry_leave_ms) do
       Memory.event(ctx, :info, "retrying the battle")

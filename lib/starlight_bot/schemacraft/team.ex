@@ -11,6 +11,8 @@ defmodule StarlightBot.Schemacraft.Team do
   @roster_scan_gap_ms 300
   @near_miss_score 0.6
   @settle_ms 700
+  @auto_ego_tries 3
+  @tab_wait_ms 3_000
 
   def handle(ctx) do
     Memory.stage(ctx, "team select")
@@ -26,8 +28,72 @@ defmodule StarlightBot.Schemacraft.Team do
         true -> nil
       end
 
-    with :ok <- if(reason, do: rebuild(ctx, reason), else: :ok) do
+    with :ok <- ensure_team_tab(ctx),
+         :ok <- if(reason, do: rebuild(ctx, reason), else: :ok),
+         :ok <- sync_auto_ego(ctx) do
       to_battle(ctx, 1)
+    end
+  end
+
+  defp ensure_team_tab(ctx) do
+    if IO.visible?(:sc_team_select_tab_ego) do
+      Memory.event(ctx, :info, "team select: on the ego tab, switching to the team tab")
+      IO.click(ctx, :sc_team_select_tab_team)
+      IO.wait(:sc_team_select_tab_team, @tab_wait_ms)
+    end
+
+    :ok
+  end
+
+  defp sync_auto_ego(ctx) do
+    case Memory.get(ctx).auto_ego do
+      :unneeded ->
+        :ok
+
+      :needed ->
+        set_auto_ego(ctx, :on)
+
+      :verify_off ->
+        with :ok <- set_auto_ego(ctx, :off) do
+          Memory.put(ctx, :auto_ego, :unneeded)
+        end
+    end
+  end
+
+  defp set_auto_ego(ctx, want) do
+    Memory.event(ctx, :info, "team select: checking that auto ego is #{want}")
+
+    with :ok <- IO.click(ctx, :sc_team_select_tab_ego) do
+      if IO.wait({:any, [:sc_team_select_tab_ego_auto_on, :sc_team_select_tab_ego_auto_off]}, @tab_wait_ms) do
+        toggle_auto_ego(ctx, want, @auto_ego_tries)
+      else
+        {:error, :ego_tab_never_loaded}
+      end
+    end
+  end
+
+  defp toggle_auto_ego(_ctx, _want, 0), do: {:error, :auto_ego_never_toggled}
+
+  defp toggle_auto_ego(ctx, want, tries) do
+    {wanted, unwanted} =
+      if want == :on,
+        do: {:sc_team_select_tab_ego_auto_on, :sc_team_select_tab_ego_auto_off},
+        else: {:sc_team_select_tab_ego_auto_off, :sc_team_select_tab_ego_auto_on}
+
+    cond do
+      IO.visible?(wanted) ->
+        Memory.event(ctx, :info, "team select: auto ego is #{want}")
+        :ok
+
+      IO.visible?(unwanted) ->
+        Memory.event(ctx, :info, "team select: turning auto ego #{want}")
+        IO.click(ctx, unwanted)
+        IO.wait(wanted, @tab_wait_ms)
+        toggle_auto_ego(ctx, want, tries - 1)
+
+      true ->
+        IO.sleep(400)
+        toggle_auto_ego(ctx, want, tries - 1)
     end
   end
 
@@ -40,6 +106,7 @@ defmodule StarlightBot.Schemacraft.Team do
     if IO.wait_gone(:sc_team_select, @to_battle_wait_ms) do
       :ok
     else
+      ensure_team_tab(ctx)
       IO.move(ctx, :sc_team_select_clear_selection)
 
       if IO.wait(:sc_team_select_to_battle_ready, 1_200) do
