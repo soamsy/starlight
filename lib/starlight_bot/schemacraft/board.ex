@@ -447,7 +447,7 @@ defmodule StarlightBot.Schemacraft.Board do
     else
       {frame, equipped} = IO.find_settled(fn -> find_equipped(scan_region, anonymous?) end)
 
-      Memory.sync_team(ctx, Enum.map(equipped, &Memory.entry_from_result(&1.result)))
+      Memory.reconcile_team(ctx, Enum.map(equipped, & &1.result))
       Memory.event(ctx, :info, "#{label}: #{length(equipped)} equipped identit(ies) on the team")
 
       candidates = uptie_candidates(ctx, frame, equipped)
