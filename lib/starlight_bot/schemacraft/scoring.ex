@@ -39,9 +39,15 @@ defmodule StarlightBot.Schemacraft.Scoring do
     end
   end
 
-  def open_slot_value(tiers, new) do
-    blank_rank = tiers.unplaced_rank + 1
-    tier_points(blank_rank - Tiers.rank(tiers, new.profile_id)) + uptie_points(new.uptie || 1) + 1
+  def open_slot_value(tiers, new, team) do
+    new_rank = Tiers.rank(tiers, new.profile_id)
+    blank_rank = max(worst_rank(tiers, team), new_rank) + 1
+    computed = tier_points(blank_rank - new_rank) + uptie_points((new.uptie || 1) - 1) + 1
+    max(computed, sliver_points(new.uptie))
+  end
+
+  defp worst_rank(tiers, team) do
+    team |> Enum.map(&Tiers.rank(tiers, &1.profile_id)) |> Enum.max(fn -> 0 end)
   end
 
   def best_take(tiers, new, team, floor) do
@@ -49,7 +55,7 @@ defmodule StarlightBot.Schemacraft.Scoring do
 
     cond do
       same != nil -> take_option(replace_value(tiers, new, same), same)
-      length(team) < cap(floor) -> {open_slot_value(tiers, new), nil}
+      length(team) < cap(floor) -> {open_slot_value(tiers, new, team), nil}
       true -> best_replacement(tiers, new, team)
     end
   end

@@ -65,7 +65,7 @@ defmodule StarlightBot.Schemacraft.ScoringTest do
 
   test "once the first pick fills the last slot, the forced second pick is the best sliver, teammates first" do
     team = Enum.map(1..4, fn n -> member(4, "mate#{n}", 1) end)
-    cards = [card(0, 4, "outsider", 1), card(1, 4, "mate1", 1), card(2, 4, "other", 1)]
+    cards = [card(0, 3, "outsider", 1), card(1, 4, "mate1", 1), card(2, 4, "other", 1)]
     [first, second] = Scoring.choose_cards(@tiers, cards, team, 1, 2)
     assert {first.card.sinner, first.action} == {"outsider", :take}
     assert {second.card.sinner, second.action} == {"mate1", :sliver}
