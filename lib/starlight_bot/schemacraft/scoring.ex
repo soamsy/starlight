@@ -5,6 +5,9 @@ defmodule StarlightBot.Schemacraft.Scoring do
   @sliver_points 2
   @universal_sliver_points 1
   @sliver_tier_bonus 0.15
+  @uptie_tier_falloff 0.15
+  @uptie_min_factor 0.25
+  @uptie_downplay_below 0.5
 
   def cap(floor), do: Map.get(@caps, floor, 12)
 
@@ -42,8 +45,17 @@ defmodule StarlightBot.Schemacraft.Scoring do
   def open_slot_value(tiers, new, team) do
     new_rank = Tiers.rank(tiers, new.profile_id)
     blank_rank = max(worst_rank(tiers, team), new_rank) + 1
-    computed = tier_points(blank_rank - new_rank) + uptie_points((new.uptie || 1) - 1) + 1
-    max(computed, sliver_points(new.uptie))
+    factor = uptie_factor(tiers, new_rank, team)
+    computed = tier_points(blank_rank - new_rank) + round(uptie_points((new.uptie || 1) - 1) * factor) + 1
+    if factor < @uptie_downplay_below, do: computed, else: max(computed, sliver_points(new.uptie))
+  end
+
+  defp uptie_factor(_tiers, _new_rank, []), do: 1.0
+
+  defp uptie_factor(tiers, new_rank, team) do
+    ranks = Enum.map(team, &Tiers.rank(tiers, &1.profile_id))
+    gap = new_rank - Enum.sum(ranks) / length(ranks)
+    (1 - @uptie_tier_falloff * gap) |> max(@uptie_min_factor) |> min(1.0)
   end
 
   defp worst_rank(tiers, team) do
