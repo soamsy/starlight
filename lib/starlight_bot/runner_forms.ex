@@ -8,6 +8,23 @@ defmodule StarlightBot.RunnerForms do
   @rewards %{"none" => :none, "claim" => :claim, "weekly" => :claim, "auto" => :claim}
   @legacy_weekly %{"claim" => {"0", "always"}, "weekly" => {"3", "always"}, "auto" => {"3", "hard"}}
 
+  @max_exp_waves 200
+  @max_thread_waves 200
+  @max_md_runs 20
+  @max_sc_runs 20
+
+  def max_exp_waves, do: @max_exp_waves
+  def max_thread_waves, do: @max_thread_waves
+  def max_md_runs, do: @max_md_runs
+  def max_sc_runs, do: @max_sc_runs
+
+  def cap_count(value, max) do
+    case Integer.parse(to_string(value)) do
+      {n, ""} when n > max -> to_string(max)
+      _ -> value
+    end
+  end
+
   def subscribe, do: Phoenix.PubSub.subscribe(StarlightBot.PubSub, @topic)
 
   def get(runner) when runner in @runners do
@@ -95,7 +112,7 @@ defmodule StarlightBot.RunnerForms do
         enkephalin_convert_count: AppSettings.enkephalin_convert_count()
       }
 
-      {:ok, {:run_mirror_dungeon, picks, run_count, config}}
+      {:ok, {:run_mirror_dungeon, picks, min(run_count, @max_md_runs), config}}
     else
       _ -> :error
     end
@@ -119,7 +136,7 @@ defmodule StarlightBot.RunnerForms do
          true <- exp_team != nil or exp_waves == 0,
          true <- thread_team != nil or thread_waves == 0 do
       {:ok,
-       {:run_luxcavation, %{exp: exp_team, thread: thread_team}, exp_waves, thread_waves,
+       {:run_luxcavation, %{exp: exp_team, thread: thread_team}, min(exp_waves, @max_exp_waves), min(thread_waves, @max_thread_waves),
         Map.get(params, "collect_xp") == "true", Map.get(params, "collect_enkephalin") == "true", AppSettings.enkephalin_convert_count()}}
     else
       _ -> :error

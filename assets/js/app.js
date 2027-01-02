@@ -41,6 +41,11 @@ window.addEventListener("unhandledrejection", (e) => {
   postToServerLog("error", [`Unhandled promise rejection: ${e.reason?.stack || e.reason}`])
 })
 
+document.addEventListener("input", (e) => {
+  const input = e.target
+  if (input.matches("input[type=number][data-clamp]") && Number(input.value) > Number(input.max)) input.value = input.max
+}, true)
+
 let selectingField = null
 
 for (const proto of [HTMLInputElement.prototype, HTMLTextAreaElement.prototype]) {

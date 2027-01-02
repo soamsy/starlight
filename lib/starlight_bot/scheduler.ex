@@ -37,7 +37,20 @@ defmodule StarlightBot.Scheduler do
     |> Repo.one()
     |> Map.update!(:enabled, &(&1 in [true, 1]))
     |> Map.update!(:close_game_when_done, &(&1 in [true, 1]))
+    |> cap_targets()
   end
+
+  def cap_targets(targets) do
+    %{
+      targets
+      | exp_waves: cap(targets.exp_waves, RunnerForms.max_exp_waves()),
+        thread_waves: cap(targets.thread_waves, RunnerForms.max_thread_waves()),
+        md_runs: cap(targets.md_runs, RunnerForms.max_md_runs())
+    }
+  end
+
+  defp cap(value, max) when is_integer(value), do: min(value, max)
+  defp cap(value, _max), do: value
 
   def save_settings(attrs) do
     with {:ok, fields} <- validate(attrs) do
@@ -244,6 +257,8 @@ defmodule StarlightBot.Scheduler do
   end
 
   defp validate(attrs) do
+    attrs = cap_targets(attrs)
+
     with {:ok, _} <- parse_time(attrs.window_start),
          {:ok, _} <- parse_time(attrs.window_end),
          true <- attrs.window_start != attrs.window_end || {:error, "start and end can't be the same time"},

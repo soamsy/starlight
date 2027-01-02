@@ -21,7 +21,7 @@ defmodule StarlightBotWeb.Components.SchemacraftPanel do
 
       <form id="sc-runs-form" phx-change="sc_runs" class="flex items-center gap-2">
         <label for="sc-runs-input" class="text-xs text-base-content/60">Runs</label>
-        <input id="sc-runs-input" type="number" name="sc_runs" min="1" max="99" value={@sc_runs} disabled={@phase != :idle} class="input input-sm input-bordered w-20 font-mono" />
+        <input id="sc-runs-input" type="number" name="sc_runs" min="1" max={StarlightBot.RunnerForms.max_sc_runs()} data-clamp value={@sc_runs} disabled={@phase != :idle} class="input input-sm input-bordered w-20 font-mono" />
       </form>
 
       <%= if @phase == :paused and not @other_running? do %>

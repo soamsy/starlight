@@ -160,8 +160,8 @@ defmodule StarlightBotWeb.Live.RunnerLive do
      socket
      |> assign_picks(params)
      |> assign(:then_md, params["then"] == "mirror_dungeon")
-     |> assign(:exp_waves, exp_waves)
-     |> assign(:thread_waves, thread_waves)
+     |> assign(:exp_waves, RunnerForms.cap_count(exp_waves, RunnerForms.max_exp_waves()))
+     |> assign(:thread_waves, RunnerForms.cap_count(thread_waves, RunnerForms.max_thread_waves()))
      |> assign(:lux_collect_xp, Map.get(params, "collect_xp") == "true")
      |> assign(:lux_collect_enkephalin, Map.get(params, "collect_enkephalin") == "true")
      |> save_lux_form()}
@@ -197,7 +197,7 @@ defmodule StarlightBotWeb.Live.RunnerLive do
 
     {:noreply,
      socket
-     |> assign(:run_count, run_count)
+     |> assign(:run_count, RunnerForms.cap_count(run_count, RunnerForms.max_md_runs()))
      |> assign(:collect_enkephalin, Map.get(params, "collect_enkephalin") == "true")
      |> assign(:collect_xp, Map.get(params, "collect_xp") == "true")
      |> save_form()}
@@ -1046,7 +1046,7 @@ defmodule StarlightBotWeb.Live.RunnerLive do
     |> assign(:picks, picks)
     |> assign(:reserve, RunnerForms.parse_team_picks(params["reserve_ids"], params["reserve_hooks"], params["reserve_modes"], params["reserve_searches"], socket.assigns.teams, []))
     |> assign(:start_index, RunnerForms.parse_start_index(params["start_index"], picks))
-    |> assign(:run_count, Map.get(params, "run_count", socket.assigns.run_count))
+    |> assign(:run_count, RunnerForms.cap_count(Map.get(params, "run_count", socket.assigns.run_count), RunnerForms.max_md_runs()))
     |> restore_weekly(params)
     |> assign(:collect_enkephalin, Map.get(params, "collect_enkephalin") == "true")
     |> assign(:collect_xp, Map.get(params, "collect_xp") == "true")
@@ -1166,8 +1166,8 @@ defmodule StarlightBotWeb.Live.RunnerLive do
     |> assign(:then_md, params["then"] == "mirror_dungeon")
     |> assign(:exp_pin, RunnerForms.parse_pin(params["exp_pin"], LuxSchedule.exp_slot_count()))
     |> assign(:thread_pin, RunnerForms.parse_pin(params["thread_pin"], LuxSchedule.thread_slot_count()))
-    |> assign(:exp_waves, Map.get(params, "exp_waves", socket.assigns.exp_waves))
-    |> assign(:thread_waves, Map.get(params, "thread_waves", socket.assigns.thread_waves))
+    |> assign(:exp_waves, RunnerForms.cap_count(Map.get(params, "exp_waves", socket.assigns.exp_waves), RunnerForms.max_exp_waves()))
+    |> assign(:thread_waves, RunnerForms.cap_count(Map.get(params, "thread_waves", socket.assigns.thread_waves), RunnerForms.max_thread_waves()))
     |> assign(:lux_collect_xp, Map.get(params, "collect_xp") == "true")
     |> assign(:lux_collect_enkephalin, Map.get(params, "collect_enkephalin") == "true")
   end
@@ -1194,7 +1194,7 @@ defmodule StarlightBotWeb.Live.RunnerLive do
 
   defp sc_runs_from(%{"runs" => runs}) do
     case Integer.parse(to_string(runs)) do
-      {n, _} when n >= 1 -> min(n, 99)
+      {n, _} when n >= 1 -> min(n, RunnerForms.max_sc_runs())
       _ -> 1
     end
   end

@@ -1,6 +1,6 @@
 defmodule StarlightBotWeb.Live.SchedulerLive do
   use StarlightBotWeb, :live_view
-  alias StarlightBot.{AppSettings, DailyProgress, EnkephalinSchedule, Scheduler}
+  alias StarlightBot.{AppSettings, DailyProgress, EnkephalinSchedule, RunnerForms, Scheduler}
   alias StarlightBot.Scheduler.Server
   alias StarlightBotWeb.Live.RunnerLive
 
@@ -136,6 +136,13 @@ defmodule StarlightBotWeb.Live.SchedulerLive do
 
   defp save_form(socket, form) do
     form = Map.merge(form_values(socket.assigns.settings), Map.take(form, form_keys(socket.assigns.part)))
+
+    form = %{
+      form
+      | "exp_waves" => RunnerForms.cap_count(form["exp_waves"], RunnerForms.max_exp_waves()),
+        "thread_waves" => RunnerForms.cap_count(form["thread_waves"], RunnerForms.max_thread_waves()),
+        "md_runs" => RunnerForms.cap_count(form["md_runs"], RunnerForms.max_md_runs())
+    }
 
     attrs = %{
       enabled: socket.assigns.settings.enabled,
