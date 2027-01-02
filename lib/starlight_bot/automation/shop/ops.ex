@@ -94,7 +94,6 @@ defmodule StarlightBot.Automation.Shop.Ops do
   @fuse_merge_area_hook :shop_fuse_popup_merge_area
   @fuse_dismiss_info_hook :shop_fuse_popup_dismiss_gift_info_popup
   @fuse_merge_retries 3
-  @buy_verify_gap_ms 200
   @buy_verify_tolerance_px 25
   @fuse_selected_check_ms 800
   @fuse_selected_steady_ms 300
@@ -129,7 +128,7 @@ defmodule StarlightBot.Automation.Shop.Ops do
   @team_replace_key_tries 4
   @new_shelf_timeout_ms 2_000
   @new_shelf_poll_ms 100
-  @new_shelf_min_wait_ms 300
+  @new_shelf_min_wait_ms 100
   @shelf_settle_timeout_ms 1_000
   @fuse_dismiss_offset_px 15
   @fuse_item_click_settle_ms 50
@@ -163,7 +162,7 @@ defmodule StarlightBot.Automation.Shop.Ops do
   def recover_to_shop(ctx) do
     if Engine.check(:shop_heal_menu), do: close_heal_menu(ctx)
     RunMemory.put(ctx, @fuse_affinity_key, nil)
-    escape_to_shop(ctx, if(Engine.check(:shop_uptie_popup), do: 1, else: 0))
+    escape_to_shop(ctx, if(Engine.check(any_of([:shop_uptie_popup, @fuse_popup_hook])), do: 1, else: 0))
   end
 
   def fuse_popup_open?, do: Engine.check(@fuse_popup_hook)
@@ -636,7 +635,7 @@ defmodule StarlightBot.Automation.Shop.Ops do
     if Engine.check(:shop_refresh_disabled) do
       {:error, :refresh_disabled}
     else
-      with {:ok, before} <- settled_shelf_scan(ctx),
+      with {:ok, before} <- scanned_shelf(ctx),
            {:ok, _} = ok <- Engine.run_action(:shop, :refresh_shelf, ctx) do
         forget_shelf(ctx)
         forget_slot_purchases(ctx)
@@ -822,14 +821,13 @@ defmodule StarlightBot.Automation.Shop.Ops do
       cost > (RunMemory.cost(ctx) || 0) ->
         buy_first_affordable(rest, ctx, rescans)
 
-      not still_on_shelf?(item, ctx) ->
+      not on_shelf_now?(item, ctx) ->
         Ctx.log(ctx, :info, "shop: #{item.gift_name} is no longer where it was scanned, rescanning the shelf")
         rescan_and_buy(items, ctx, rescans)
 
       true ->
         case buy_item(item, ctx) do
           {:ok, :bought} ->
-            RunMemory.put(ctx, @shelf_key, nil)
             detect_and_update_cost(ctx)
             {:bought, item}
 
@@ -858,15 +856,6 @@ defmodule StarlightBot.Automation.Shop.Ops do
 
       {:error, _} ->
         :none_available
-    end
-  end
-
-  defp still_on_shelf?(item, ctx) do
-    if on_shelf_now?(item, ctx) do
-      Mouse.dwell(@buy_verify_gap_ms)
-      on_shelf_now?(item, ctx)
-    else
-      false
     end
   end
 
@@ -1618,7 +1607,7 @@ defmodule StarlightBot.Automation.Shop.Ops do
   def keyword_refresh(affinity, ctx) do
     with {:ok, affinity_hook} <- affinity_hook(affinity),
          false <- Engine.check(:shop_keyword_refresh_disabled),
-         {:ok, before} <- settled_shelf_scan(ctx),
+         {:ok, before} <- scanned_shelf(ctx),
          {:ok, _} <-
            Engine.act(
              [
