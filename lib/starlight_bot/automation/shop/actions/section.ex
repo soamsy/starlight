@@ -5,6 +5,7 @@ defmodule StarlightBot.Automation.Shop.Actions.Section do
   alias StarlightBot.Automation.Shop.FusionReserve
   alias StarlightBot.Automation.Shop.Ops
   alias StarlightBot.GiftPlans
+  alias StarlightBot.GiftPlans.RefreshCosts
 
   @passes [:upties, :buys, :fixed, :tiered, :upties]
   @max_actions 20
@@ -61,8 +62,13 @@ defmodule StarlightBot.Automation.Shop.Actions.Section do
     case GiftPlans.matching_refresh_case(section, ShopRunner.condition_env(state, ctx)) do
       %{"action" => "leave"} = leave -> leave
       nil -> nil
-      refresh_case -> if Ops.refresh_locked?(state.shop_type, ctx), do: nil, else: refresh_case
+      refresh_case -> if Ops.refresh_locked?(state.shop_type, ctx) or eats_budget?(refresh_case, state, ctx), do: nil, else: refresh_case
     end
+  end
+
+  defp eats_budget?(%{"action" => action}, state, ctx) do
+    price = RefreshCosts.next_costs(state.plan["grace_picks"], state.refreshes, Map.get(state, :refresh_used, %{normal: 0, keyword: 0}))[action]
+    RunMemory.held_cost(ctx) > 0 and is_integer(price) and RunMemory.cost(ctx) < price
   end
 
   defp refresh(%{"action" => "affinity_refresh"} = refresh_case, state, ctx), do: AffinityRefresh.run(%{"affinity" => refresh_case["affinity"]}, nil, state, ctx)
@@ -182,14 +188,7 @@ defmodule StarlightBot.Automation.Shop.Actions.Section do
   end
 
   defp run_pass(:upties, section, state, ctx) do
-    Ops.close_fuse_popup(ctx)
-    {lines, progressed?} = uptie_loop(section, state, RunMemory.cost(ctx) || 0, [], ctx)
-
-    if progressed? do
-      Ops.recover_to_shop(ctx)
-      Ops.detect_and_update_cost(ctx)
-    end
-
+    {lines, progressed?} = uptie_loop(section, state, [], ctx)
     {lines, progressed?, state}
   end
 
@@ -219,9 +218,9 @@ defmodule StarlightBot.Automation.Shop.Actions.Section do
     {lines ++ more, progressed? or more?, state}
   end
 
-  defp uptie_loop(_section, _state, _cost, done, _ctx) when length(done) >= @max_actions, do: {["upties: " <> Enum.join(done, ", ")], true}
+  defp uptie_loop(_section, _state, done, _ctx) when length(done) >= @max_actions, do: uptie_summary(done, nil)
 
-  defp uptie_loop(section, state, cost, done, ctx) do
+  defp uptie_loop(section, state, done, ctx) do
     progress = progress(section, state, ctx)
     {required, optional} = progress.entries |> upties(progress) |> split_optional()
 
@@ -231,21 +230,10 @@ defmodule StarlightBot.Automation.Shop.Actions.Section do
 
     definitions = Enum.map(needed, &%{"gift" => &1.gift, "target_level" => &1.uptie})
 
-    case GiftPlans.uptie_plan(definitions, RunMemory.ego_gifts(ctx), state.gifts_by_name, cost, 1) do
+    case GiftPlans.uptie_plan(definitions, RunMemory.ego_gifts(ctx), state.gifts_by_name, RunMemory.cost(ctx) || 0, 1) do
       {[item], _reason} ->
-        case Ops.uptie_gift(item.gift.id, item.from, item.to, ctx) do
-          {:ok, level} ->
-            RunMemory.set_ego_gift_uptie(ctx, item.gift.id, level)
-            done = done ++ ["#{item.gift.name} +#{level}"]
-            price = GiftPlans.uptie_cost(item.gift.tier, item.from, level) || item.price
-
-            if level == item.to,
-              do: uptie_loop(section, state, cost - price, done, ctx),
-              else: uptie_summary(done, "couldn't afford +#{item.to}")
-
-          {:error, reason} ->
-            uptie_summary(done, "#{item.gift.name} +#{item.to} failed: #{inspect(reason)}")
-        end
+        RunMemory.book_uptie(ctx, %{id: item.gift.id, name: item.gift.name, from: item.from, to: item.to, price: item.price})
+        uptie_loop(section, state, done ++ ["#{item.gift.name} +#{item.to}"], ctx)
 
       {[], reason} ->
         uptie_summary(done, if(reason == "end of list", do: nil, else: reason))
@@ -254,8 +242,8 @@ defmodule StarlightBot.Automation.Shop.Actions.Section do
 
   defp uptie_summary([], nil), do: {[], false}
   defp uptie_summary([], reason), do: {["upties: #{reason}"], false}
-  defp uptie_summary(done, nil), do: {["uptied " <> Enum.join(done, ", ")], true}
-  defp uptie_summary(done, reason), do: {["uptied #{Enum.join(done, ", ")} (#{reason})"], true}
+  defp uptie_summary(done, nil), do: {["budgeted upties for " <> Enum.join(done, ", ")], true}
+  defp uptie_summary(done, reason), do: {["budgeted upties for #{Enum.join(done, ", ")} (#{reason})"], true}
 
   defp buy_loop(_section, state, bought, _ctx) when length(bought) >= @max_actions, do: buy_done(bought, nil, state)
 

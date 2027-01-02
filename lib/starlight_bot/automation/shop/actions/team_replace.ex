@@ -59,7 +59,7 @@ defmodule StarlightBot.Automation.Shop.Actions.TeamReplace do
         case Ops.pick_team_replacement(sinner, hooks, ctx) do
           :ok ->
             RunMemory.put_team_replace(ctx, sinner, profile_id)
-            if is_integer(cost), do: RunMemory.put_cost(ctx, cost - GiftPlans.team_replace_cost())
+            RunMemory.spend_cost(ctx, GiftPlans.team_replace_cost())
             state = Map.update(state, :team_replaced, MapSet.new([sinner]), &MapSet.put(&1, sinner))
             {:cont, {lines ++ ["replaced #{sinner} with #{profile.name}"], true, state}}
 

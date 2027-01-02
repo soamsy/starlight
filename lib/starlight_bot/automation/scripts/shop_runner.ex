@@ -25,6 +25,7 @@ defmodule StarlightBot.Automation.Scripts.ShopRunner do
     Ops.forget_shelf(ctx)
     Ops.reset_buy_count(ctx)
     Ops.reset_chance_comet(ctx)
+    RunMemory.clear_booked_upties(ctx)
     RunMemory.put_cost(ctx, nil)
     Ops.detect_and_update_cost(ctx)
     cost_known? = not is_nil(RunMemory.cost(ctx))
@@ -234,8 +235,11 @@ defmodule StarlightBot.Automation.Scripts.ShopRunner do
   defp finish(state, mode, ctx) do
     final = state |> close_sell_popup(ctx) |> close_heal_menu(ctx)
     if mode == :run, do: Ops.close_fuse_popup(ctx)
-    RunMemory.put(ctx, :task, nil)
-    {:steps, [result({:ok, trace(final)})]}
+
+    with :ok <- if(mode == :run, do: Ops.uptie_booked(ctx), else: :ok) do
+      RunMemory.put(ctx, :task, nil)
+      {:steps, [result({:ok, trace(final)})]}
+    end
   end
 
   def condition_env(state, ctx) do

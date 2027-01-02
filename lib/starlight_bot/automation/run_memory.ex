@@ -38,10 +38,39 @@ defmodule StarlightBot.Automation.RunMemory do
     :ok
   end
 
-  def ego_gifts(ctx), do: get(ctx, :ego_gifts, %{})
+  def ego_gifts(ctx), do: Enum.reduce(booked_upties(ctx), owned_gifts(ctx), &apply_booked_uptie/2)
+
+  def booked_upties(ctx), do: get(ctx, :booked_upties, [])
+
+  def book_uptie(ctx, booking), do: update(ctx, :booked_upties, [], &merge_booking(&1, booking))
+
+  def release_uptie(ctx, gift_id), do: update(ctx, :booked_upties, [], &Enum.reject(&1, fn booking -> booking.id == gift_id end))
+
+  def clear_booked_upties(ctx), do: put(ctx, :booked_upties, [])
+
+  def held_cost(ctx) do
+    owned = owned_gifts(ctx)
+    ctx |> booked_upties() |> Enum.filter(&Map.has_key?(owned, &1.id)) |> Enum.map(& &1.price) |> Enum.sum()
+  end
+
+  defp owned_gifts(ctx), do: get(ctx, :ego_gifts, %{})
+
+  defp apply_booked_uptie(%{id: id, to: to}, gifts) do
+    case gifts do
+      %{^id => gift} -> %{gifts | id => %{gift | uptie: max(gift.uptie, to)}}
+      _ -> gifts
+    end
+  end
+
+  defp merge_booking(bookings, %{id: id} = booking) do
+    case Enum.find_index(bookings, &(&1.id == id)) do
+      nil -> bookings ++ [booking]
+      index -> List.update_at(bookings, index, &%{&1 | to: booking.to, price: &1.price + booking.price})
+    end
+  end
 
   def add_ego_gift(ctx, gift_id, gift_name) do
-    before = ego_gifts(ctx)
+    before = owned_gifts(ctx)
 
     gifts_after =
       update(ctx, :ego_gifts, %{}, fn gifts ->
@@ -53,7 +82,7 @@ defmodule StarlightBot.Automation.RunMemory do
   end
 
   def ego_gift_count(ctx, gift_id) do
-    case ego_gifts(ctx)[gift_id] do
+    case owned_gifts(ctx)[gift_id] do
       nil -> 0
       gift -> gift.count
     end
@@ -61,7 +90,7 @@ defmodule StarlightBot.Automation.RunMemory do
 
   def observe_ego_gift_count(ctx, gift_id, gift_name, count) do
     add_ego_gift(ctx, gift_id, gift_name)
-    if count > ego_gift_count(ctx, gift_id), do: set_ego_gift_count(ctx, gift_id, count), else: ego_gifts(ctx)
+    if count > ego_gift_count(ctx, gift_id), do: set_ego_gift_count(ctx, gift_id, count), else: owned_gifts(ctx)
   end
 
   def set_ego_gift_count(ctx, gift_id, count) do
@@ -75,7 +104,7 @@ defmodule StarlightBot.Automation.RunMemory do
   end
 
   def set_ego_gift_uptie(ctx, gift_id, uptie) do
-    old_uptie = get_in(ego_gifts(ctx), [gift_id, :uptie])
+    old_uptie = get_in(owned_gifts(ctx), [gift_id, :uptie])
 
     gifts_after =
       update(ctx, :ego_gifts, %{}, fn gifts ->
@@ -91,7 +120,7 @@ defmodule StarlightBot.Automation.RunMemory do
   end
 
   def remove_ego_gift(ctx, gift_id) do
-    removed = ego_gifts(ctx)[gift_id]
+    removed = owned_gifts(ctx)[gift_id]
 
     gifts_after =
       update(ctx, :ego_gifts, %{}, fn gifts ->
@@ -183,9 +212,21 @@ defmodule StarlightBot.Automation.RunMemory do
     ctx |> get(:picked_packs, %{}) |> Map.get(key)
   end
 
-  def cost(ctx), do: get(ctx, :cost, nil)
+  def cost(ctx) do
+    case get(ctx, :cost, nil) do
+      nil -> nil
+      cost -> cost - held_cost(ctx)
+    end
+  end
 
   def put_cost(ctx, cost), do: put(ctx, :cost, cost)
+
+  def spend_cost(ctx, amount) do
+    case get(ctx, :cost, nil) do
+      nil -> :ok
+      cost -> put_cost(ctx, cost - amount)
+    end
+  end
 
   def shop_plan(ctx), do: get(ctx, :shop_plan, nil)
 

@@ -1491,6 +1491,46 @@ defmodule StarlightBot.Automation.Shop.Ops do
     end
   end
 
+  def uptie_booked(ctx) do
+    case RunMemory.booked_upties(ctx) do
+      [] ->
+        :ok
+
+      bookings ->
+        with :ok <- uptie_each(bookings, ctx) do
+          recover_to_shop(ctx)
+          detect_and_update_cost(ctx)
+        end
+    end
+  end
+
+  defp uptie_each([], _ctx), do: :ok
+
+  defp uptie_each([%{id: id, name: name, from: from, to: to} | rest], ctx) do
+    result = if Map.has_key?(RunMemory.ego_gifts(ctx), id), do: uptie_gift(id, from, to, ctx), else: :gone
+
+    case result do
+      {:ok, level} ->
+        RunMemory.release_uptie(ctx, id)
+        RunMemory.set_ego_gift_uptie(ctx, id, level)
+        Ctx.log(ctx, :ok, "shop uptie: #{name} +#{level}" <> if(level < to, do: ", couldn't afford +#{to}", else: ""))
+        uptie_each(rest, ctx)
+
+      :gone ->
+        RunMemory.release_uptie(ctx, id)
+        uptie_each(rest, ctx)
+
+      {:error, _} ->
+        if Ctx.pause_requested?(ctx) or not Capture.focused?() do
+          {:error, :window_not_focused}
+        else
+          RunMemory.release_uptie(ctx, id)
+          recover_to_shop(ctx)
+          uptie_each(rest, ctx)
+        end
+    end
+  end
+
   def uptie_gift(gift_id, from, to, ctx) do
     with {:ok, _} <- open_uptie_popup(ctx),
          :ok <- find_and_click_gift(@uptie_popup, gift_id, ctx),

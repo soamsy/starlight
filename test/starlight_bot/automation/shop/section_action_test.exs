@@ -207,4 +207,21 @@ defmodule StarlightBot.Automation.Shop.Actions.SectionTest do
     assert {:would_run, detail, _} = Section.preview(%{}, section, state, ctx)
     refute detail =~ "uptie X"
   end
+
+  test "booked upties hold their cost and count as uptied until the gift is gone", %{ctx: ctx} do
+    RunMemory.add_ego_gift(ctx, "g_owned", "Owned")
+    RunMemory.book_uptie(ctx, %{id: "g_owned", name: "Owned", from: 0, to: 1, price: 60})
+    RunMemory.book_uptie(ctx, %{id: "g_owned", name: "Owned", from: 1, to: 2, price: 120})
+
+    assert [%{from: 0, to: 2, price: 180}] = RunMemory.booked_upties(ctx)
+    assert RunMemory.cost(ctx) == 120
+    assert RunMemory.ego_gifts(ctx)["g_owned"].uptie == 2
+
+    RunMemory.spend_cost(ctx, 100)
+    assert RunMemory.cost(ctx) == 20
+
+    RunMemory.remove_ego_gift(ctx, "g_owned")
+    assert RunMemory.cost(ctx) == 200
+    assert RunMemory.ego_gifts(ctx) == %{}
+  end
 end

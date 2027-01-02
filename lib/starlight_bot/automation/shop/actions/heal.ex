@@ -17,7 +17,8 @@ defmodule StarlightBot.Automation.Shop.Actions.Heal do
   def run(%{"kind" => "revive", "sinner" => sinner} = step, _definition, state, ctx) do
     state = close_menu(state, ctx)
 
-    with true <- step["known_dead"] == true or Ops.sinner_dead?(sinner),
+    with :ok <- check_budget(ctx),
+         true <- step["known_dead"] == true or Ops.sinner_dead?(sinner),
          {:ok, state} <- open_menu(state, ctx),
          :ok <- Ops.revive(sinner, ctx) do
       spend(ctx)
@@ -25,6 +26,9 @@ defmodule StarlightBot.Automation.Shop.Actions.Heal do
     else
       false ->
         {:skipped, "#{sinner} isn't dead", state}
+
+      {:error, :held_for_upties} ->
+        {:skipped, "cost is held for upties", state}
 
       :no_hook ->
         {:failed, "no shop_dead hook for #{sinner}", state}
@@ -44,7 +48,8 @@ defmodule StarlightBot.Automation.Shop.Actions.Heal do
   def run(step, _definition, state, ctx) do
     target = if step["kind"] == "heal", do: step["sinner"], else: :all
 
-    with false <- target != :all and settled_full?(target, state),
+    with :ok <- check_budget(ctx),
+         false <- target != :all and settled_full?(target, state),
          {:ok, state} <- open_menu(state, ctx),
          {:ok, healed} <- Ops.heal(target, ctx) do
       spend(ctx)
@@ -52,6 +57,9 @@ defmodule StarlightBot.Automation.Shop.Actions.Heal do
     else
       true ->
         {:skipped, "#{target} already has full HP and SP", state}
+
+      {:error, :held_for_upties} ->
+        {:skipped, "cost is held for upties", state}
 
       {:error, :heal_disabled} ->
         Ops.recover_to_shop(ctx)
@@ -213,10 +221,9 @@ defmodule StarlightBot.Automation.Shop.Actions.Heal do
     with :ok <- Ops.open_heal_menu(ctx), do: {:ok, %{state | heal_menu_open: true}}
   end
 
-  defp spend(ctx) do
-    case RunMemory.cost(ctx) do
-      nil -> :ok
-      cost -> RunMemory.put_cost(ctx, cost - GiftPlans.heal_cost())
-    end
+  defp check_budget(ctx) do
+    if RunMemory.held_cost(ctx) > 0 and RunMemory.cost(ctx) < GiftPlans.heal_cost(), do: {:error, :held_for_upties}, else: :ok
   end
+
+  defp spend(ctx), do: RunMemory.spend_cost(ctx, GiftPlans.heal_cost())
 end
