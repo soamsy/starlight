@@ -87,14 +87,19 @@ defmodule StarlightBot.Schemacraft.Graph do
 
   def block(graph, cell) do
     count = Map.get(graph.refusals, cell, 0) + 1
-    graph = %{graph | blocked: MapSet.put(graph.blocked, cell), refusals: Map.put(graph.refusals, cell, count)}
+    graph = %{graph | blocked: MapSet.put(graph.blocked, cell), refusals: Map.put(graph.refusals, cell, count), streak: nil}
     if count >= @dead_refusals, do: kill(graph, cell), else: graph
   end
 
   def kill(graph, cell), do: %{graph | dead: MapSet.put(graph.dead, cell)}
 
-  def guard(graph, floor, rolls_used) do
+  def guard(graph, floor, rolls_used, roll) do
     target = current_target(graph, floor, rolls_used)
+    {choice, _mode, _reason} = pick(graph, floor, rolls_used, roll)
+    if target == choice or MapSet.member?(graph.blocked, target), do: {graph, nil}, else: pursue(graph, target)
+  end
+
+  defp pursue(graph, target) do
     size = map_size(graph.nodes)
     distance = target && dist(graph, graph.dante, target)
 

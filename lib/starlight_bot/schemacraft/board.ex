@@ -239,7 +239,7 @@ defmodule StarlightBot.Schemacraft.Board do
 
     with {:ok, view} <- explore_pans(ctx, view) do
       mem = Memory.get(ctx)
-      {graph, stuck} = Graph.guard(mem.graph, mem.floor, mem.rolls_used)
+      {graph, stuck} = Graph.guard(mem.graph, mem.floor, mem.rolls_used, roll)
       if stuck, do: Memory.event(ctx, :error, "kept heading for #{inspect(stuck)} without getting anywhere, writing it off")
 
       Memory.update(ctx, fn state -> %{state | graph: graph, roll: roll} end)

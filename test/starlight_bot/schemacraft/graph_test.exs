@@ -189,18 +189,30 @@ defmodule StarlightBot.Schemacraft.GraphTest do
 
   test "a target pursued three times with no progress is written off" do
     {graph, _} = Graph.observe(Graph.new(), [{{-1, 0}, :respite}, {{3, 0}, :clear}])
-    {graph, nil} = Graph.guard(%{graph | dante: {3, 0}}, 3, 9)
-    {graph, nil} = Graph.guard(%{graph | dante: {2, 0}}, 3, 9)
-    {graph, nil} = Graph.guard(%{graph | dante: {3, 0}}, 3, 9)
-    {graph, {-1, 0}} = Graph.guard(%{graph | dante: {2, 0}}, 3, 9)
+    {graph, nil} = Graph.guard(%{graph | dante: {3, 0}}, 3, 9, 0)
+    {graph, nil} = Graph.guard(%{graph | dante: {2, 0}}, 3, 9, 0)
+    {graph, nil} = Graph.guard(%{graph | dante: {3, 0}}, 3, 9, 0)
+    {graph, {-1, 0}} = Graph.guard(%{graph | dante: {2, 0}}, 3, 9, 0)
     assert MapSet.member?(graph.dead, {-1, 0})
+  end
+
+  test "a refused cell is tried again even after turns that could not reach it" do
+    {graph, _} = Graph.observe(Graph.new(), [{{0, -1}, :clear}, {{1, -2}, :clear}, {{1, -3}, :clear}, {{1, -1}, :encounter}])
+    {graph, nil} = Graph.guard(%{graph | dante: {0, -1}}, 1, 1, 2)
+    {graph, nil} = graph |> Graph.block({1, -1}) |> Graph.guard(1, 1, 2)
+    graph = Graph.unblock_all(graph)
+    {graph, nil} = Graph.guard(%{graph | dante: {1, -3}}, 1, 2, 1)
+    {graph, nil} = Graph.guard(%{graph | dante: {1, -3}}, 1, 3, 1)
+    {graph, nil} = Graph.guard(%{graph | dante: {1, -2}}, 1, 4, 3)
+    assert {{1, -1}, :sweep, _} = Graph.pick(graph, 1, 4, 3)
+    assert MapSet.member?(Graph.block(graph, {1, -1}).dead, {1, -1})
   end
 
   test "progress or a newly revealed node resets the stuck count" do
     {graph, _} = Graph.observe(Graph.new(), [{{-4, 0}, :respite}])
-    {graph, nil} = Graph.guard(%{graph | dante: {3, 0}}, 3, 9)
-    {graph, nil} = Graph.guard(%{graph | dante: {2, 0}}, 3, 9)
-    {graph, nil} = Graph.guard(%{graph | dante: {1, 0}}, 3, 9)
-    {_graph, nil} = Graph.guard(%{graph | dante: {0, 0}}, 3, 9)
+    {graph, nil} = Graph.guard(%{graph | dante: {3, 0}}, 3, 9, 0)
+    {graph, nil} = Graph.guard(%{graph | dante: {2, 0}}, 3, 9, 0)
+    {graph, nil} = Graph.guard(%{graph | dante: {1, 0}}, 3, 9, 0)
+    {_graph, nil} = Graph.guard(%{graph | dante: {0, 0}}, 3, 9, 0)
   end
 end
