@@ -118,6 +118,7 @@ defmodule StarlightBot.Navigation.Screens.Battle do
       {:battle_turn,
         [
           branch([{:turn_opener, [attempt([wait_until(not_hook(:turn_opener), timeout: @turn_opener_gone_ms)], else: [log(:info, "turn opener still showing, continuing anyway")])]}, {:default, []}], wait: 300),
+          premove(:battle_safe_click_spot),
           sleep(200)
         ]},
       {:loading_stage_1, loading() ++ after_loading()},
