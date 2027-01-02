@@ -34,7 +34,9 @@ defmodule StarlightBot.Automation.Shop.Ops do
   @sell_select_tries 3
   @sell_scroll_clicks 3
   @sell_scroll_settle_ms 700
-  @sell_close_every_ms 900
+  @sell_close_every_ms 400
+  @sell_close_check_ms 200
+  @sell_after_sale_lag_ms 300
   @sell_confirm_steady_ms 200
   @sell_confirm_steady_timeout_ms 1_500
   @sell_confirm_retry_ms 500
@@ -628,7 +630,13 @@ defmodule StarlightBot.Automation.Shop.Ops do
   end
 
   def close_sell_popup(ctx) do
-    Engine.act([retry_until(:shop, [key(:esc)], every: @sell_close_every_ms, tries: 5, retry_if: @sell_popup_hook)], ctx)
+    close_steps = [
+      key(:esc),
+      premove(:safe_corner),
+      branch([{:shop, []}, default: [click(:safe_corner)]], wait: @sell_close_check_ms)
+    ]
+
+    Engine.act([retry_until(:shop, close_steps, every: @sell_close_every_ms, tries: 5, retry_if: @sell_popup_hook)], ctx)
   end
 
   def refresh_shelf(ctx) do
@@ -1453,6 +1461,7 @@ defmodule StarlightBot.Automation.Shop.Ops do
            ) do
       RunMemory.remove_ego_gift(ctx, gift_id)
       Engine.act([await(all_of([@sell_popup_hook, @sell_nothing_selected_hook, not_hook(@sell_confirm_confirm_hook)]), timeout: @sell_after_sale_settle_ms)], ctx)
+      Engine.act([sleep(@sell_after_sale_lag_ms)], ctx)
       :ok
     else
       {:error, reason} = err ->
