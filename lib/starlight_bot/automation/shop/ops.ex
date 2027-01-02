@@ -169,10 +169,7 @@ defmodule StarlightBot.Automation.Shop.Ops do
   def fuse_popup_open?, do: Engine.check(@fuse_popup_hook)
 
   def close_fuse_popup(ctx) do
-    if fuse_popup_open?() do
-      recover_to_shop(ctx)
-      detect_and_update_cost(ctx)
-    end
+    if fuse_popup_open?(), do: recover_to_shop(ctx)
 
     :ok
   end
@@ -1497,10 +1494,7 @@ defmodule StarlightBot.Automation.Shop.Ops do
         :ok
 
       bookings ->
-        with :ok <- uptie_each(bookings, ctx) do
-          recover_to_shop(ctx)
-          detect_and_update_cost(ctx)
-        end
+        with :ok <- uptie_each(bookings, ctx), do: recover_to_shop(ctx)
     end
   end
 

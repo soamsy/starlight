@@ -47,6 +47,7 @@ defmodule StarlightBot.Automation.Shop.Actions.SkillReplace do
     case Ops.replace_skill(sinner, options, ctx) do
       {:ok, option} ->
         RunMemory.add_skill_replace(ctx, sinner, option)
+        Ops.detect_and_update_cost(ctx)
         {:done, "replaced #{sinner} #{option_label(option)}", %{state | replaced: MapSet.put(state.replaced, sinner)}}
 
       {:error, :no_hook} ->

@@ -90,7 +90,10 @@ defmodule StarlightBot.Automation.Shop.Actions.Sell do
 
   defp sell_all([{gift, _entry} = pick | rest], sold, ctx) do
     case Ops.sell_gift(gift.id, ctx) do
-      :ok -> sell_all(rest, sold ++ [pick], ctx)
+      :ok ->
+        RunMemory.spend_cost(ctx, -gift.selling_cost)
+        sell_all(rest, sold ++ [pick], ctx)
+
       {:error, reason} -> {:error, sold, "#{gift.name} failed: #{inspect(reason)}"}
     end
   end

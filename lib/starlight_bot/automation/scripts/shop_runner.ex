@@ -297,7 +297,6 @@ defmodule StarlightBot.Automation.Scripts.ShopRunner do
     Ops.detect_and_update_cost(ctx)
   end
 
-  defp after_step(outcome, ctx) when outcome in [:done, :partial], do: Ops.detect_and_update_cost(ctx)
   defp after_step(_outcome, _ctx), do: :ok
 
   defp wallet(state, ctx) do
